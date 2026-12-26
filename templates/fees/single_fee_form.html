@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}Add Single Fee | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 fw-bold mb-0">Add Single Fee</h1>
+                <p class="text-muted small mb-0">Create a monthly fee for one student with a room.</p>
+            </div>
+            <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+        </div>
+
+        {% if not has_allotted_students %}
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>No students have a room yet.</strong> Give a room first.</span>
+                <a href="{% url 'rooms:allotment_create' %}" class="btn btn-sm btn-primary">Give Room</a>
+            </div>
+        {% endif %}
+
+        <div class="card content-card">
+            <div class="card-body p-4">
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger py-2 small" role="alert">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    {% for field in form %}
+                        <div class="mb-3">
+                            <label for="{{ field.id_for_label }}" class="form-label">
+                                {{ field.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ field }}
+                            {% if field.help_text %}
+                                <div class="form-text">{{ field.help_text }}</div>
+                            {% endif %}
+                            {% for error in field.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button type="submit" class="btn btn-primary px-4">Save Fee</button>
+                        <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

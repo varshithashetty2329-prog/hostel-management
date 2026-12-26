@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}Receipt {{ fee.receipt_number }} | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-3">
+    <div class="col-lg-7">
+        <div class="card content-card">
+            <div class="card-body p-4 p-md-5">
+                <!-- Receipt Header -->
+                <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-4">
+                    <div>
+                        <h1 class="h4 fw-bold mb-1">Hostel/PG Fee Receipt</h1>
+                        <div class="text-muted small">Simulated Payment &mdash; No real money charged</div>
+                    </div>
+                    <span class="badge bg-success fs-6 px-3 py-2">PAID</span>
+                </div>
+
+                <!-- Receipt Metadata -->
+                <div class="row g-3 small mb-4">
+                    <div class="col-6">
+                        <div class="text-muted">Receipt Number</div>
+                        <div class="fw-bold fs-6">{{ fee.receipt_number }}</div>
+                    </div>
+                    <div class="col-6 text-sm-end">
+                        <div class="text-muted">Date Paid</div>
+                        <div class="fw-semibold">{{ fee.paid_at|date:"d M Y, h:i A" }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Student Name</div>
+                        <div class="fw-semibold">{{ fee.resident.display_name }}</div>
+                    </div>
+                    <div class="col-6 text-sm-end">
+                        <div class="text-muted">Mobile Number</div>
+                        <div>{{ fee.resident.phone|default:fee.resident.username }}</div>
+                    </div>
+                    {% if fee.resident.parent_name %}
+                        <div class="col-6">
+                            <div class="text-muted">Parent's Name</div>
+                            <div>{{ fee.resident.parent_name }}</div>
+                        </div>
+                    {% endif %}
+                    <div class="col-6 {% if fee.resident.parent_name %}text-sm-end{% endif %}">
+                        <div class="text-muted">Room</div>
+                        <div>Room {{ fee.room.room_number }} ({{ fee.room.get_room_type_display }})</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted">Reference ID</div>
+                        <code>{{ fee.transaction_ref }}</code>
+                    </div>
+                    <div class="col-6 text-sm-end">
+                        <div class="text-muted">Due Date</div>
+                        <div>{{ fee.due_date|date:"d M Y" }}</div>
+                    </div>
+                </div>
+
+                <!-- Amount Breakdown Table -->
+                <table class="table table-bordered align-middle mb-4">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Description</th>
+                            <th class="text-end" style="width: 150px;">Amount (INR)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Monthly Hostel Rent &mdash; {{ fee.month_label }}</td>
+                            <td class="text-end">&#8377;{{ fee.base_amount }}</td>
+                        </tr>
+                        <tr>
+                            <td>
+                                Late Fine
+                                {% if fee.fine_charged == 0 %}
+                                    <span class="text-muted small">(Paid on time)</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">&#8377;{{ fee.fine_charged }}</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr class="table-light fw-bold">
+                            <td>Total Paid</td>
+                            <td class="text-end fs-5 text-success">&#8377;{{ fee.total_paid }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+
+                <p class="text-muted small text-center mb-4">
+                    This is a computer-generated receipt for a simulated hostel fee payment.
+                </p>
+
+                <!-- Action Buttons (hidden when printing) -->
+                <div class="d-flex flex-wrap justify-content-between gap-2 no-print">
+                    {% if user.is_resident %}
+                        <a href="{% url 'fees:my_fees' %}" class="btn btn-outline-secondary">
+                            &larr; Back to My Fees
+                        </a>
+                    {% else %}
+                        <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary">
+                            &larr; Back to Fees
+                        </a>
+                    {% endif %}
+                    <button type="button" class="btn btn-primary px-4" onclick="window.print()">
+                        Print Receipt
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

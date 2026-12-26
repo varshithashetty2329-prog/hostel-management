@@ -140,9 +140,15 @@
                     2. Rooms &amp; Room Bookings
                     <span class="badge bg-success">Ready</span>
                 </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center text-muted">
-                    3. Fees &amp; Receipts
-                    <span class="badge bg-light text-secondary border">Coming soon</span>
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <a href="{% url 'fees:fee_list' %}" class="text-decoration-none text-dark">3. Fees &amp; Receipts</a>
+                    {% if overdue_fees_count > 0 %}
+                        <span class="badge bg-danger">{{ overdue_fees_count }} overdue</span>
+                    {% elif pending_fees_count > 0 %}
+                        <span class="badge bg-warning text-dark">{{ pending_fees_count }} pending</span>
+                    {% else %}
+                        <span class="badge bg-success">Ready</span>
+                    {% endif %}
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center text-muted">
                     4. Complaints

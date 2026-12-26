@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+
+{% block title %}Create Monthly Fees | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 fw-bold mb-0">Create Monthly Fees</h1>
+                <p class="text-muted small mb-0">
+                    Bills every student who currently has a room using their room's rent.
+                </p>
+            </div>
+            <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+        </div>
+
+        {% if allotted_count == 0 %}
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>No students have a room yet.</strong> Give a room first before creating fees.</span>
+                <a href="{% url 'rooms:allotment_create' %}" class="btn btn-sm btn-primary">Give Room</a>
+            </div>
+        {% else %}
+            <div class="alert alert-info py-2 small mb-3">
+                Ready to bill <strong>{{ allotted_count }}</strong> student(s) with a room.
+                Students already billed for the chosen month are skipped automatically.
+            </div>
+        {% endif %}
+
+        <div class="card content-card">
+            <div class="card-body p-4">
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger py-2 small" role="alert">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="{{ form.month.id_for_label }}" class="form-label">
+                                {{ form.month.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.month }}
+                            {% for error in form.month.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-6">
+                            <label for="{{ form.year.id_for_label }}" class="form-label">
+                                {{ form.year.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.year }}
+                            {% for error in form.year.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.due_date.id_for_label }}" class="form-label">
+                            {{ form.due_date.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.due_date }}
+                        <div class="form-text">{{ form.due_date.help_text }}</div>
+                        {% for error in form.due_date.errors %}
+                            <div class="text-danger small mt-1">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.late_fine.id_for_label }}" class="form-label">
+                            {{ form.late_fine.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.late_fine }}
+                        <div class="form-text">{{ form.late_fine.help_text }}</div>
+                        {% for error in form.late_fine.errors %}
+                            <div class="text-danger small mt-1">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button type="submit" class="btn btn-primary px-4">Create Fees</button>
+                        <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

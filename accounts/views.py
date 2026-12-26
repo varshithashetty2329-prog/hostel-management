@@ -3,8 +3,10 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from fees.models import Fee
 from rooms.models import Allotment, Room
 
 from .decorators import role_required
@@ -159,6 +161,14 @@ def admin_dashboard(request):
         'total_beds': total_beds,
         'occupied_beds': occupied_beds,
         'vacant_beds': max(total_beds - occupied_beds, 0),
+        'overdue_fees_count': Fee.objects.filter(
+            status=Fee.Status.PENDING,
+            due_date__lt=timezone.localdate(),
+        ).count(),
+        'pending_fees_count': Fee.objects.filter(
+            status=Fee.Status.PENDING,
+            due_date__gte=timezone.localdate(),
+        ).count(),
         'recent_users': User.objects.order_by('-date_joined')[:5],
     }
     return render(request, 'accounts/admin_dashboard.html', context)
@@ -166,16 +176,32 @@ def admin_dashboard(request):
 
 @role_required(User.Role.RESIDENT)
 def resident_dashboard(request):
-    """Dashboard for Resident — shows only the logged-in resident's own data."""
+    """Dashboard for Student — shows only the logged-in student's own data."""
     active_allotment = (
         Allotment.objects.select_related('room')
         .filter(resident=request.user, is_active=True)
         .first()
     )
+    my_unpaid_fees = Fee.objects.filter(
+        resident=request.user,
+        status=Fee.Status.PENDING,
+    )
+    my_pending_count = my_unpaid_fees.count()
+    my_overdue_count = my_unpaid_fees.filter(
+        due_date__lt=timezone.localdate()
+    ).count()
+    my_pending_total = sum(f.total_due for f in my_unpaid_fees)
+
     return render(
         request,
         'accounts/resident_dashboard.html',
-        {'profile': request.user, 'active_allotment': active_allotment},
+        {
+            'profile': request.user,
+            'active_allotment': active_allotment,
+            'my_pending_count': my_pending_count,
+            'my_overdue_count': my_overdue_count,
+            'my_pending_total': my_pending_total,
+        },
     )
 
 
