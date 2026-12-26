@@ -1,0 +1,313 @@
+{% extends 'base.html' %}
+
+{% block title %}Reports | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<!-- Header with Print Button -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Hostel Summary Report</h1>
+        <p class="text-muted small mb-0">
+            Generated on {{ generated_at|date:"d M Y, h:i A" }} &middot; Warden Copy
+        </p>
+    </div>
+    <button type="button" class="btn btn-primary no-print" onclick="window.print()">
+        Print Report
+    </button>
+</div>
+
+<!-- 1. Occupancy -->
+<section class="mb-4">
+    <h2 class="h5 fw-bold mb-3">1. Occupancy</h2>
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Total Rooms</div>
+                <div class="stat-value text-dark">{{ total_rooms }}</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Total Beds</div>
+                <div class="stat-value text-primary">{{ total_beds }}</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Filled Beds</div>
+                <div class="stat-value text-success">{{ filled_beds }}</div>
+                <div class="small text-muted">{{ occupancy_percent }}% full</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Vacant Beds</div>
+                <div class="stat-value text-secondary">{{ vacant_beds }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card content-card">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Room</th>
+                        <th>Type</th>
+                        <th>Total Beds</th>
+                        <th>Filled</th>
+                        <th>Vacant</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for room in rooms %}
+                        <tr>
+                            <td class="fw-medium">Room {{ room.room_number }}</td>
+                            <td>{{ room.get_room_type_display }}</td>
+                            <td>{{ room.capacity }}</td>
+                            <td>{{ room.occupied_count }}</td>
+                            <td>{{ room.vacant_count }}</td>
+                            <td>
+                                {% if room.is_full %}
+                                    <span class="badge bg-danger">Full</span>
+                                {% else %}
+                                    <span class="badge bg-success">Available</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-3">No active rooms yet.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- 2. Fees -->
+<section class="mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 fw-bold mb-0">2. Fees</h2>
+        <form method="get" class="d-flex flex-wrap gap-2 no-print">
+            <select name="month" class="form-select form-select-sm" style="width: auto;">
+                <option value="">All Months</option>
+                {% for num, name in month_choices %}
+                    <option value="{{ num }}" {% if month_filter == num|stringformat:"s" %}selected{% endif %}>
+                        {{ name }}
+                    </option>
+                {% endfor %}
+            </select>
+            <select name="year" class="form-select form-select-sm" style="width: auto;">
+                <option value="">All Years</option>
+                {% for yr in available_years %}
+                    <option value="{{ yr }}" {% if year_filter == yr|stringformat:"s" %}selected{% endif %}>
+                        {{ yr }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Apply</button>
+            <a href="{% url 'reports:summary' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+        </form>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Collected</div>
+                <div class="stat-value text-success">&#8377;{{ fees_collected }}</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Pending</div>
+                <div class="stat-value text-warning">&#8377;{{ fees_pending }}</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Overdue</div>
+                <div class="stat-value text-danger">&#8377;{{ fees_overdue }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card content-card">
+        <div class="card-header bg-white py-2">
+            <h3 class="h6 fw-bold mb-0">Students Who Haven't Paid ({{ unpaid_fees|length }})</h3>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Student</th>
+                        <th>Room</th>
+                        <th>Month</th>
+                        <th>Due Date</th>
+                        <th>Amount Due</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fee in unpaid_fees %}
+                        <tr>
+                            <td>
+                                <div class="fw-medium">{{ fee.resident.display_name }}</div>
+                                <div class="small text-muted">{{ fee.resident.phone|default:fee.resident.username }}</div>
+                            </td>
+                            <td>Room {{ fee.room.room_number }}</td>
+                            <td>{{ fee.month_label }}</td>
+                            <td>{{ fee.due_date|date:"d M Y" }}</td>
+                            <td class="fw-semibold">
+                                &#8377;{{ fee.total_due }}
+                                {% if fee.current_late_fine > 0 %}
+                                    <span class="small text-danger">(incl. &#8377;{{ fee.current_late_fine }} fine)</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if fee.is_overdue %}
+                                    <span class="badge bg-danger">Overdue</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark">Pending</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-success py-3">
+                                All students have paid for this selection.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- 3. Complaints -->
+<section class="mb-4">
+    <h2 class="h5 fw-bold mb-3">3. Complaints</h2>
+    <div class="row g-3 mb-3">
+        <div class="col-4">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Open</div>
+                <div class="stat-value text-danger">{{ open_complaints_count }}</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">In Progress</div>
+                <div class="stat-value text-warning">{{ in_progress_complaints_count }}</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Resolved</div>
+                <div class="stat-value text-success">{{ resolved_complaints_count }}</div>
+            </div>
+        </div>
+    </div>
+
+    {% if unresolved_complaints %}
+        <div class="card content-card">
+            <div class="card-header bg-white py-2">
+                <h3 class="h6 fw-bold mb-0">Unresolved Complaints</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Student &amp; Room</th>
+                            <th>Category</th>
+                            <th>Issue</th>
+                            <th>Assigned Staff</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in unresolved_complaints %}
+                            <tr>
+                                <td>#{{ item.pk }}</td>
+                                <td>
+                                    {{ item.resident.display_name }}
+                                    {% if item.room %}(Room {{ item.room.room_number }}){% endif %}
+                                </td>
+                                <td>{{ item.get_category_display }}</td>
+                                <td>{{ item.description|truncatechars:45 }}</td>
+                                <td>{{ item.assigned_to|default:"-" }}</td>
+                                <td>
+                                    {% if item.status == 'OPEN' %}
+                                        <span class="badge bg-danger">Open</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">In Progress</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</section>
+
+<!-- 4. Visitors -->
+<section class="mb-2">
+    <h2 class="h5 fw-bold mb-3">4. Visitors</h2>
+    <div class="row g-3 mb-3">
+        <div class="col-6">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Visitors Today</div>
+                <div class="stat-value text-primary">{{ visitors_today_count }}</div>
+            </div>
+        </div>
+        <div class="col-6">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Still Inside</div>
+                <div class="stat-value {% if visitors_inside_count > 0 %}text-warning{% else %}text-secondary{% endif %}">
+                    {{ visitors_inside_count }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if visitors_inside_logs %}
+        <div class="card content-card">
+            <div class="card-header bg-white py-2">
+                <h3 class="h6 fw-bold mb-0">Visitors Currently Inside</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Visitor</th>
+                            <th>Mobile</th>
+                            <th>Visiting Student</th>
+                            <th>Purpose</th>
+                            <th>In Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in visitors_inside_logs %}
+                            <tr>
+                                <td class="fw-medium">{{ log.visitor_name }}</td>
+                                <td>{{ log.visitor_phone }}</td>
+                                <td>
+                                    {{ log.resident.display_name }}
+                                    {% if log.student_room_number %}(Room {{ log.student_room_number }}){% endif %}
+                                </td>
+                                <td>{{ log.purpose }}</td>
+                                <td>{{ log.check_in_time|date:"d M Y, h:i A" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

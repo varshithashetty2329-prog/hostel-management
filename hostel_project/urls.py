@@ -13,4 +13,6 @@ urlpatterns = [
     path('complaints/', include('complaints.urls')),
     # Visitor check-in / check-out log
     path('visitors/', include('visitors.urls')),
+    # Warden summary reports (printable)
+    path('reports/', include('reports.urls')),
 ]
