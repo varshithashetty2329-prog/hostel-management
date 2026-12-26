@@ -1,0 +1,194 @@
+from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from .decorators import role_required
+from .forms import CreateUserForm, EditUserForm, LoginForm
+from .models import User
+
+
+def get_dashboard_url_name(user):
+    """Map a user's role to their dedicated dashboard URL name."""
+    role_map = {
+        User.Role.ADMIN: 'accounts:admin_dashboard',
+        User.Role.RESIDENT: 'accounts:resident_dashboard',
+        User.Role.SECURITY: 'accounts:security_dashboard',
+    }
+    return role_map.get(user.role, 'accounts:login')
+
+
+def home_redirect(request):
+    """Root URL redirects logged-in users to their dashboard, else to login."""
+    if request.user.is_authenticated:
+        return redirect(get_dashboard_url_name(request.user))
+    return redirect('accounts:login')
+
+
+def login_view(request):
+    """Single login page that routes each user to their role-specific dashboard."""
+    if request.user.is_authenticated:
+        return redirect(get_dashboard_url_name(request.user))
+
+    form = LoginForm(request, data=request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        user = form.get_user()
+        login(request, user)
+        messages.success(request, f'Welcome back, {user.display_name}!')
+        return redirect(get_dashboard_url_name(user))
+
+    return render(request, 'accounts/login.html', {'form': form})
+
+
+@require_POST
+def logout_view(request):
+    """Log out using POST only (prevents accidental/CSRF logout via GET links)."""
+    logout(request)
+    messages.info(request, 'You have been logged out.')
+    return redirect('accounts:login')
+
+
+@login_required
+def dashboard_redirect(request):
+    """Redirect authenticated user to the dashboard matching their role."""
+    return redirect(get_dashboard_url_name(request.user))
+
+
+@role_required(User.Role.ADMIN)
+def admin_dashboard(request):
+    """Dashboard for Admin / Warden."""
+    context = {
+        'total_residents': User.objects.filter(
+            role=User.Role.RESIDENT, is_active=True
+        ).count(),
+        'total_security': User.objects.filter(
+            role=User.Role.SECURITY, is_active=True
+        ).count(),
+        'total_admins': User.objects.filter(
+            role=User.Role.ADMIN, is_active=True
+        ).count(),
+        'inactive_users': User.objects.filter(is_active=False).count(),
+        'recent_users': User.objects.order_by('-date_joined')[:5],
+    }
+    return render(request, 'accounts/admin_dashboard.html', context)
+
+
+@role_required(User.Role.RESIDENT)
+def resident_dashboard(request):
+    """Dashboard for Resident — shows only the logged-in resident's own data."""
+    return render(
+        request,
+        'accounts/resident_dashboard.html',
+        {'profile': request.user},
+    )
+
+
+@role_required(User.Role.SECURITY)
+def security_dashboard(request):
+    """Dashboard for Security staff."""
+    return render(
+        request,
+        'accounts/security_dashboard.html',
+        {'profile': request.user},
+    )
+
+
+@role_required(User.Role.ADMIN)
+def user_list(request):
+    """Admin/Warden view to list, filter, and search all user accounts."""
+    role_filter = request.GET.get('role', '').strip().upper()
+    query = request.GET.get('q', '').strip()
+
+    users = User.objects.all().order_by('role', 'username')
+
+    if role_filter in User.Role.values:
+        users = users.filter(role=role_filter)
+    else:
+        role_filter = ''
+
+    if query:
+        users = users.filter(
+            Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(phone__icontains=query)
+        )
+
+    context = {
+        'users': users,
+        'role_filter': role_filter,
+        'query': query,
+        'role_choices': User.Role.choices,
+    }
+    return render(request, 'accounts/user_list.html', context)
+
+
+@role_required(User.Role.ADMIN)
+def user_create(request):
+    """Admin/Warden view to create a new Resident, Security, or Admin account."""
+    form = CreateUserForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        user = form.save()
+        messages.success(
+            request,
+            f'Account "{user.username}" created as {user.get_role_display()}.',
+        )
+        return redirect('accounts:user_list')
+
+    return render(
+        request,
+        'accounts/user_form.html',
+        {'form': form, 'page_title': 'Add User Account', 'is_edit': False},
+    )
+
+
+@role_required(User.Role.ADMIN)
+def user_edit(request, pk):
+    """Admin/Warden view to edit an existing user's details."""
+    target_user = get_object_or_404(User, pk=pk)
+    form = EditUserForm(request.POST or None, instance=target_user)
+
+    if request.method == 'POST' and form.is_valid():
+        # Prevent the currently logged-in admin from locking themselves out.
+        if target_user == request.user and not form.cleaned_data['is_active']:
+            form.add_error('is_active', 'You cannot deactivate your own account.')
+        elif (
+            target_user == request.user
+            and form.cleaned_data['role'] != User.Role.ADMIN
+        ):
+            form.add_error('role', 'You cannot remove your own Admin role.')
+        else:
+            form.save()
+            messages.success(
+                request, f'Account "{target_user.username}" updated.'
+            )
+            return redirect('accounts:user_list')
+
+    return render(
+        request,
+        'accounts/user_form.html',
+        {
+            'form': form,
+            'page_title': f'Edit User: {target_user.username}',
+            'is_edit': True,
+            'target_user': target_user,
+        },
+    )
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def user_toggle_active(request, pk):
+    """Quickly activate or deactivate a user account."""
+    target_user = get_object_or_404(User, pk=pk)
+    if target_user == request.user:
+        messages.error(request, 'You cannot deactivate your own account.')
+        return redirect('accounts:user_list')
+
+    target_user.is_active = not target_user.is_active
+    target_user.save(update_fields=['is_active'])
+    state = 'activated' if target_user.is_active else 'deactivated'
+    messages.success(request, f'Account "{target_user.username}" {state}.')
+    return redirect('accounts:user_list')

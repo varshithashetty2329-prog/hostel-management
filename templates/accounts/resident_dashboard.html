@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block title %}Resident Dashboard | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 class="h3 fw-bold mb-1">Welcome, {{ profile.display_name }}</h1>
+    <p class="text-muted mb-0">Resident Dashboard &mdash; you can only view your own personal records.</p>
+</div>
+
+<div class="row g-4">
+    <!-- Personal Details Card -->
+    <div class="col-lg-5">
+        <div class="card content-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 fw-bold mb-0">My Profile</h2>
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-5 text-muted">Full Name</dt>
+                    <dd class="col-7">{{ profile.display_name }}</dd>
+
+                    <dt class="col-5 text-muted">Username</dt>
+                    <dd class="col-7"><code>{{ profile.username }}</code></dd>
+
+                    <dt class="col-5 text-muted">Role</dt>
+                    <dd class="col-7">
+                        <span class="badge bg-primary">{{ profile.get_role_display }}</span>
+                    </dd>
+
+                    <dt class="col-5 text-muted">Email</dt>
+                    <dd class="col-7">{{ profile.email|default:"Not provided" }}</dd>
+
+                    <dt class="col-5 text-muted">Phone</dt>
+                    <dd class="col-7">{{ profile.phone|default:"Not provided" }}</dd>
+
+                    <dt class="col-5 text-muted">Guardian Phone</dt>
+                    <dd class="col-7">{{ profile.guardian_phone|default:"Not provided" }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <!-- Upcoming Resident Modules -->
+    <div class="col-lg-7">
+        <div class="row g-3">
+            <div class="col-sm-6">
+                <div class="card content-card module-placeholder p-3 h-100">
+                    <h3 class="h6 fw-bold mb-1">My Room</h3>
+                    <p class="text-muted small mb-0">Room details and allotment info will appear here (Module 2).</p>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="card content-card module-placeholder p-3 h-100">
+                    <h3 class="h6 fw-bold mb-1">Fee Payments</h3>
+                    <p class="text-muted small mb-0">Monthly fee payments and receipts will appear here (Module 3).</p>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="card content-card module-placeholder p-3 h-100">
+                    <h3 class="h6 fw-bold mb-1">My Complaints</h3>
+                    <p class="text-muted small mb-0">Raise and track your own complaints here (Module 4).</p>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="card content-card module-placeholder p-3 h-100">
+                    <h3 class="h6 fw-bold mb-1">My Visitors</h3>
+                    <p class="text-muted small mb-0">Read-only list of your own visitors will appear here (Module 5).</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

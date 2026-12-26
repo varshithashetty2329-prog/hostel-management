@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+
+{% block title %}Access Denied | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-5">
+    <div class="col-md-6">
+        <div class="card content-card text-center p-4">
+            <div class="card-body">
+                <h1 class="display-5 fw-bold text-danger mb-2">403</h1>
+                <h2 class="h4 mb-3">Access Denied</h2>
+                <p class="text-muted mb-4">
+                    You do not have permission to view this page with your current role
+                    (<strong>{{ user.get_role_display }}</strong>).
+                </p>
+                <a href="{% url 'accounts:dashboard_redirect' %}" class="btn btn-primary">
+                    Back to My Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
