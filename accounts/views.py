@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from complaints.models import Complaint
 from fees.models import Fee
 from rooms.models import Allotment, Room
+from visitors.models import VisitorLog
 
 from .decorators import role_required
 from .forms import (
@@ -176,6 +177,9 @@ def admin_dashboard(request):
         'in_progress_complaints_count': Complaint.objects.filter(
             status=Complaint.Status.IN_PROGRESS,
         ).count(),
+        'inside_visitors_count': VisitorLog.objects.filter(
+            check_out_time__isnull=True,
+        ).count(),
         'recent_users': User.objects.order_by('-date_joined')[:5],
     }
     return render(request, 'accounts/admin_dashboard.html', context)
@@ -202,6 +206,7 @@ def resident_dashboard(request):
         resident=request.user,
         status__in=[Complaint.Status.OPEN, Complaint.Status.IN_PROGRESS],
     ).count()
+    my_visitors_count = VisitorLog.objects.filter(resident=request.user).count()
 
     return render(
         request,
@@ -213,17 +218,37 @@ def resident_dashboard(request):
             'my_overdue_count': my_overdue_count,
             'my_pending_total': my_pending_total,
             'my_open_complaints_count': my_open_complaints_count,
+            'my_visitors_count': my_visitors_count,
         },
     )
 
 
 @role_required(User.Role.SECURITY)
 def security_dashboard(request):
-    """Dashboard for Security staff."""
+    """Dashboard for Security staff showing live visitors currently inside."""
+    today = timezone.localdate()
+    inside_logs = list(
+        VisitorLog.objects.filter(check_out_time__isnull=True)
+        .select_related('resident')
+        .order_by('-check_in_time')[:10]
+    )
+    room_map = dict(
+        Allotment.objects.filter(is_active=True).values_list(
+            'resident_id', 'room__room_number'
+        )
+    )
+    for log in inside_logs:
+        log.student_room_number = room_map.get(log.resident_id)
+
     return render(
         request,
         'accounts/security_dashboard.html',
-        {'profile': request.user},
+        {
+            'profile': request.user,
+            'inside_count': VisitorLog.objects.filter(check_out_time__isnull=True).count(),
+            'today_count': VisitorLog.objects.filter(check_in_time__date=today).count(),
+            'inside_logs': inside_logs,
+        },
     )
 
 

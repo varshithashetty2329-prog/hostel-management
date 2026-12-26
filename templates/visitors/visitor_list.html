@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}Visitor Log | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Visitor Log</h1>
+        <p class="text-muted mb-0">
+            {% if user.is_security %}
+                Log visitors arriving and click <strong>Check Out</strong> when they leave.
+            {% else %}
+                View and search all visitor entries (logged by Security).
+            {% endif %}
+        </p>
+    </div>
+    {% if user.is_security %}
+        <a href="{% url 'visitors:create' %}" class="btn btn-success">+ Add Visitor</a>
+    {% endif %}
+</div>
+
+<!-- Clickable Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <a href="{% url 'visitors:visitor_list' %}?status=inside" class="text-decoration-none">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Inside Now</div>
+                <div class="stat-value {% if inside_count > 0 %}text-warning{% else %}text-secondary{% endif %}">
+                    {{ inside_count }}
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a href="{% url 'visitors:visitor_list' %}?status=today" class="text-decoration-none">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Today's Visitors</div>
+                <div class="stat-value text-primary">{{ today_count }}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a href="{% url 'visitors:visitor_list' %}" class="text-decoration-none">
+            <div class="card stat-card p-3 h-100">
+                <div class="text-muted small">Total Logged</div>
+                <div class="stat-value text-dark">{{ total_count }}</div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Search & Filter Bar -->
+<div class="card content-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label for="searchVisitor" class="form-label small text-muted mb-1">Search</label>
+                <input
+                    type="text"
+                    id="searchVisitor"
+                    name="q"
+                    value="{{ query }}"
+                    class="form-control"
+                    placeholder="Visitor, mobile, student, room, or purpose..."
+                >
+            </div>
+            <div class="col-md-4">
+                <label for="statusSelect" class="form-label small text-muted mb-1">Show</label>
+                <select id="statusSelect" name="status" class="form-select">
+                    <option value="">All Visitors</option>
+                    <option value="inside" {% if status_filter == 'inside' %}selected{% endif %}>Inside Now</option>
+                    <option value="today" {% if status_filter == 'today' %}selected{% endif %}>Today</option>
+                    <option value="out" {% if status_filter == 'out' %}selected{% endif %}>Checked Out</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+                <a href="{% url 'visitors:visitor_list' %}" class="btn btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Visitor Table -->
+<div class="card content-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Visitor</th>
+                    <th>Student &amp; Room</th>
+                    <th>Purpose</th>
+                    <th>In Time</th>
+                    <th>Out Time</th>
+                    <th>Status</th>
+                    {% if user.is_security %}
+                        <th class="text-end">Action</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                    <tr>
+                        <td>
+                            <div class="fw-medium">{{ log.visitor_name }}</div>
+                            <div class="small text-muted">{{ log.visitor_phone }}</div>
+                        </td>
+                        <td>
+                            <div class="fw-medium">{{ log.resident.display_name }}</div>
+                            <div class="small text-muted">
+                                {% if log.student_room_number %}
+                                    Room {{ log.student_room_number }}
+                                {% else %}
+                                    No room
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>{{ log.purpose }}</td>
+                        <td class="small">{{ log.check_in_time|date:"d M Y, h:i A" }}</td>
+                        <td class="small">
+                            {% if log.check_out_time %}
+                                {{ log.check_out_time|date:"d M Y, h:i A" }}
+                            {% else %}
+                                <span class="text-muted">&mdash;</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if log.is_inside %}
+                                <span class="badge bg-warning text-dark">Inside</span>
+                            {% else %}
+                                <span class="badge bg-success">Checked Out</span>
+                            {% endif %}
+                        </td>
+                        {% if user.is_security %}
+                            <td class="text-end">
+                                {% if log.is_inside %}
+                                    <form method="post" action="{% url 'visitors:checkout' log.pk %}" class="m-0">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            Check Out
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="text-muted small">Done</span>
+                                {% endif %}
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="{% if user.is_security %}7{% else %}6{% endif %}" class="text-center py-5">
+                            <p class="text-muted mb-2">
+                                {% if query or status_filter %}
+                                    No visitors match your filter.
+                                {% else %}
+                                    No visitors logged yet.
+                                {% endif %}
+                            </p>
+                            {% if user.is_security %}
+                                <a href="{% url 'visitors:create' %}" class="btn btn-success btn-sm">+ Add Visitor</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

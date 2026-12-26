@@ -50,6 +50,9 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'complaints:complaint_list' %}">Complaints</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'visitors:visitor_list' %}">Visitors</a>
+                            </li>
                         {% elif user.is_resident %}
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'rooms:my_room' %}">My Room</a>
@@ -59,6 +62,16 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'complaints:my_complaints' %}">My Complaints</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'visitors:my_visitors' %}">My Visitors</a>
+                            </li>
+                        {% elif user.is_security %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'visitors:visitor_list' %}">Visitors</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'visitors:create' %}">+ Add Visitor</a>
                             </li>
                         {% endif %}
                     </ul>

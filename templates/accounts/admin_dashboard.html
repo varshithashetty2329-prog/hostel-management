@@ -160,9 +160,13 @@
                         <span class="badge bg-success">Ready</span>
                     {% endif %}
                 </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center text-muted">
-                    5. Visitor Log
-                    <span class="badge bg-light text-secondary border">Coming soon</span>
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <a href="{% url 'visitors:visitor_list' %}" class="text-decoration-none text-dark">5. Visitor Log</a>
+                    {% if inside_visitors_count > 0 %}
+                        <span class="badge bg-warning text-dark">{{ inside_visitors_count }} inside</span>
+                    {% else %}
+                        <span class="badge bg-success">Ready</span>
+                    {% endif %}
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center text-muted">
                     6. Reports
