@@ -166,4 +166,5 @@ class RoomsModuleTests(TestCase):
         self.assertContains(empty_resp, 'No rooms yet.')
         self.assertContains(empty_resp, 'No students yet.')
         self.assertContains(empty_resp, 'Add Room')
-        self.assertContains(empty_resp, 'Add Student')
+        self.assertContains(empty_resp, 'Pending Requests')
+        self.assertNotContains(empty_resp, 'Add Student')

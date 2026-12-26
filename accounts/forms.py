@@ -70,6 +70,11 @@ SIGNUP_ROLE_CHOICES = [
     (User.Role.ADMIN, 'Warden'),
 ]
 
+STAFF_ROLE_CHOICES = [
+    (User.Role.SECURITY, 'Security'),
+    (User.Role.ADMIN, 'Warden'),
+]
+
 
 class UnifiedLoginForm(forms.Form):
     """
@@ -266,76 +271,6 @@ class SignUpForm(UserCreationForm):
         return user
 
 
-class StudentCreateForm(forms.ModelForm):
-    """
-    Minimal Add Student form for Warden.
-    Only asks for Full name, Mobile number (10 digits, unique), and Parent's name.
-    Username (= mobile number) and an 8-character random password are created automatically.
-    """
-
-    full_name = forms.CharField(
-        max_length=250,
-        required=True,
-        label='Full name',
-        help_text='Example: Ravi Kumar',
-        widget=forms.TextInput(attrs={'placeholder': 'Enter student full name', 'autofocus': True}),
-    )
-    phone = forms.CharField(
-        max_length=10,
-        required=True,
-        label='Mobile number',
-        help_text='Exactly 10 digits. Also used as the student login ID.',
-        widget=forms.TextInput(
-            attrs={
-                'placeholder': 'e.g. 9876543210',
-                'inputmode': 'numeric',
-                'maxlength': '10',
-            }
-        ),
-    )
-    parent_name = forms.CharField(
-        max_length=150,
-        required=True,
-        label="Parent's name",
-        help_text='Example: Suresh Kumar',
-        widget=forms.TextInput(attrs={'placeholder': "Enter parent's full name"}),
-    )
-
-    class Meta:
-        model = User
-        fields = ['full_name', 'phone', 'parent_name']
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        _apply_bootstrap_classes(self)
-
-    def clean_phone(self):
-        return _validate_ten_digit_phone(self.cleaned_data.get('phone'))
-
-    def save(self, commit=True):
-        """Create approved student account and return (user, temporary_password)."""
-        user = super().save(commit=False)
-        first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
-        phone = self.cleaned_data['phone']
-        temp_password = generate_temp_password(8)
-
-        user.first_name = first_name
-        user.last_name = last_name
-        user.phone = phone
-        user.username = phone
-        user.parent_name = self.cleaned_data['parent_name'].strip()
-        user.role = User.Role.RESIDENT
-        user.approval_status = User.ApprovalStatus.APPROVED
-        user.is_active = True
-        user.is_staff = False
-        user.is_superuser = False
-        user.set_password(temp_password)
-
-        if commit:
-            user.save()
-        return user, temp_password
-
-
 class StudentEditForm(forms.ModelForm):
     """Simple form for Warden to update an existing Student account."""
 
@@ -400,15 +335,21 @@ class StudentEditForm(forms.ModelForm):
 
 class CreateUserForm(UserCreationForm):
     """
-    Simple Add Staff form for Warden (Security / Warden accounts).
-    Keeps only: Full name, Username, Phone number, Role, Password, Confirm password.
+    Simple Add Staff form for Warden (Security and Warden accounts only).
+    Students must be created through Sign Up and approved by a Warden.
     """
 
+    role = forms.ChoiceField(
+        choices=STAFF_ROLE_CHOICES,
+        label='Role',
+        initial=User.Role.SECURITY,
+        help_text='Choose Security or Warden. Students create accounts via Sign Up.',
+    )
     full_name = forms.CharField(
         max_length=250,
         required=True,
         label='Full name',
-        help_text='Example: Ravi Kumar',
+        help_text='Example: Suresh Nair',
         widget=forms.TextInput(attrs={'placeholder': 'Enter full name'}),
     )
 
@@ -425,15 +366,13 @@ class CreateUserForm(UserCreationForm):
         labels = {
             'username': 'Username',
             'phone': 'Phone number',
-            'role': 'Role',
         }
         help_texts = {
-            'username': 'Used by Warden/Security to log in. No spaces.',
-            'phone': 'Students use this mobile number to log in.',
-            'role': 'Choose Student, Security, or Warden.',
+            'username': 'Used by Security/Warden to log in. No spaces.',
+            'phone': 'Optional 10-digit mobile number.',
         }
         widgets = {
-            'username': forms.TextInput(attrs={'placeholder': 'e.g. ravi2026'}),
+            'username': forms.TextInput(attrs={'placeholder': 'e.g. guard2'}),
             'phone': forms.TextInput(attrs={'placeholder': 'e.g. 9876543210'}),
         }
 
@@ -448,28 +387,16 @@ class CreateUserForm(UserCreationForm):
         self.fields['password2'].label = 'Confirm password'
         self.fields['password2'].help_text = 'Type the same password again.'
         self.fields['password2'].widget.attrs['placeholder'] = 'Re-enter password'
-
-        self.fields['role'].initial = User.Role.RESIDENT
         _apply_bootstrap_classes(self)
 
-    def clean(self):
-        cleaned_data = super().clean()
-        role = cleaned_data.get('role')
-        phone = (cleaned_data.get('phone') or '').strip()
-        cleaned_data['phone'] = phone
-
-        if role == User.Role.RESIDENT:
-            if not phone:
-                self.add_error(
-                    'phone',
-                    'Mobile number is required for Student accounts so they can log in.',
-                )
-            elif User.objects.filter(role=User.Role.RESIDENT, phone=phone).exists():
-                self.add_error(
-                    'phone',
-                    'Another student already uses this mobile number.',
-                )
-        return cleaned_data
+    def clean_role(self):
+        role = self.cleaned_data.get('role')
+        if role not in (User.Role.SECURITY, User.Role.ADMIN):
+            raise forms.ValidationError(
+                'Add Staff can only create Security or Warden accounts. '
+                'Students must register via Sign Up.'
+            )
+        return role
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -477,6 +404,7 @@ class CreateUserForm(UserCreationForm):
         user.first_name = first_name
         user.last_name = last_name
         user.phone = (self.cleaned_data.get('phone') or '').strip()
+        user.role = self.cleaned_data['role']
         user.approval_status = User.ApprovalStatus.APPROVED
         if commit:
             user.save()
@@ -484,13 +412,18 @@ class CreateUserForm(UserCreationForm):
 
 
 class EditUserForm(forms.ModelForm):
-    """Simple form used by Warden to edit an existing staff person."""
+    """Simple form used by Warden to edit an existing Security or Warden person."""
 
+    role = forms.ChoiceField(
+        choices=STAFF_ROLE_CHOICES,
+        label='Role',
+        help_text='Choose Security or Warden.',
+    )
     full_name = forms.CharField(
         max_length=250,
         required=True,
         label='Full name',
-        help_text='Example: Ravi Kumar',
+        help_text='Example: Suresh Nair',
         widget=forms.TextInput(attrs={'placeholder': 'Enter full name'}),
     )
 
@@ -507,8 +440,7 @@ class EditUserForm(forms.ModelForm):
             'is_active': 'Account is active (user can log in)',
         }
         help_texts = {
-            'phone': 'Students use this mobile number to log in.',
-            'role': 'Choose Student, Security, or Warden.',
+            'phone': 'Optional 10-digit mobile number.',
         }
         widgets = {
             'phone': forms.TextInput(attrs={'placeholder': 'e.g. 9876543210'}),
@@ -520,28 +452,11 @@ class EditUserForm(forms.ModelForm):
             self.fields['full_name'].initial = self.instance.get_full_name().strip()
         _apply_bootstrap_classes(self)
 
-    def clean(self):
-        cleaned_data = super().clean()
-        role = cleaned_data.get('role')
-        phone = (cleaned_data.get('phone') or '').strip()
-        cleaned_data['phone'] = phone
-
-        if role == User.Role.RESIDENT:
-            if not phone:
-                self.add_error(
-                    'phone',
-                    'Mobile number is required for Student accounts so they can log in.',
-                )
-            elif (
-                User.objects.filter(role=User.Role.RESIDENT, phone=phone)
-                .exclude(pk=self.instance.pk)
-                .exists()
-            ):
-                self.add_error(
-                    'phone',
-                    'Another student already uses this mobile number.',
-                )
-        return cleaned_data
+    def clean_role(self):
+        role = self.cleaned_data.get('role')
+        if role not in (User.Role.SECURITY, User.Role.ADMIN):
+            raise forms.ValidationError('Staff role must be Security or Warden.')
+        return role
 
     def save(self, commit=True):
         user = super().save(commit=False)

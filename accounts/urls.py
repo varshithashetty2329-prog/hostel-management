@@ -18,7 +18,6 @@ urlpatterns = [
     path('users/<int:pk>/approve/', views.approve_request, name='approve_request'),
     path('users/<int:pk>/reject/', views.reject_request, name='reject_request'),
     path('users/add/', views.user_create, name='user_create'),
-    path('users/students/add/', views.student_create, name='student_create'),
     path(
         'users/students/credentials/',
         views.student_credentials,

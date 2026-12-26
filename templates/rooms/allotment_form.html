@@ -28,13 +28,13 @@
 
         {% if not has_any_residents %}
             <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span><strong>No students yet.</strong> Add a student first.</span>
-                <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-sm btn-primary">+ Add Student</a>
+                <span><strong>No students yet.</strong> Students register via Sign Up and wait for approval.</span>
+                <a href="{% url 'accounts:pending_requests' %}" class="btn btn-sm btn-primary">Pending Requests</a>
             </div>
         {% elif not has_unallotted_residents %}
             <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span><strong>Every student already has a room.</strong> Add a new student to give another bed.</span>
-                <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-sm btn-primary">+ Add Student</a>
+                <span><strong>Every student already has a room.</strong> Check Pending Requests for new sign-ups.</span>
+                <a href="{% url 'accounts:pending_requests' %}" class="btn btn-sm btn-primary">Pending Requests</a>
             </div>
         {% endif %}
 

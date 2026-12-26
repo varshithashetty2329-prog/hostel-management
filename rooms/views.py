@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.decorators import role_required
 from accounts.models import User
@@ -219,10 +219,11 @@ def allotment_vacate(request, pk):
 
 
 @role_required(User.Role.RESIDENT)
+@require_GET
 def my_room(request):
     """
-    Resident-only view showing strictly the logged-in resident's own allotment.
-    No roommate details or other residents' records are ever queried or displayed.
+    Read-only Student view showing strictly the logged-in student's own allotment.
+    No roommate details or other students' records are ever queried or displayed.
     """
     active_allotment = (
         Allotment.objects.select_related('room')

@@ -4,7 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from complaints.models import Complaint
 from fees.models import Fee
@@ -16,7 +16,6 @@ from .forms import (
     CreateUserForm,
     EditUserForm,
     SignUpForm,
-    StudentCreateForm,
     StudentEditForm,
     UnifiedLoginForm,
     generate_temp_password,
@@ -158,8 +157,9 @@ def admin_dashboard(request):
 
 
 @role_required(User.Role.RESIDENT)
+@require_GET
 def resident_dashboard(request):
-    """Dashboard for Student — shows only the logged-in student's own data."""
+    """Read-only dashboard for Student — shows only the logged-in student's own data."""
     active_allotment = (
         Allotment.objects.select_related('room')
         .filter(resident=request.user, is_active=True)
@@ -317,32 +317,8 @@ def user_list(request):
 
 
 @role_required(User.Role.ADMIN)
-def student_create(request):
-    """
-    Warden view to add a Student with only Full name, Mobile number, and Parent's name.
-    Username (= mobile number) and an 8-character temporary password are created automatically
-    and shown once on the credentials page.
-    """
-    form = StudentCreateForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
-        student, temp_password = form.save()
-        request.session['one_time_credentials'] = {
-            'student_id': student.pk,
-            'full_name': student.display_name,
-            'phone': student.phone,
-            'username': student.username,
-            'parent_name': student.parent_name,
-            'temp_password': temp_password,
-            'action': 'created',
-        }
-        return redirect('accounts:student_credentials')
-
-    return render(request, 'accounts/student_form.html', {'form': form})
-
-
-@role_required(User.Role.ADMIN)
 def student_credentials(request):
-    """Show a student's generated temporary password strictly ONCE."""
+    """Show a student's reset temporary password strictly ONCE."""
     credentials = request.session.pop('one_time_credentials', None)
     return render(
         request,
@@ -374,13 +350,10 @@ def student_reset_password(request, pk):
 
 @role_required(User.Role.ADMIN)
 def user_create(request):
-    """Warden view to create a new Security or Warden account (Students use student_create)."""
+    """Warden view to add Security or Warden staff only (Students register via Sign Up)."""
     preset_role = request.GET.get('role', '').strip().upper()
-    if request.method == 'GET' and preset_role == User.Role.RESIDENT:
-        return redirect('accounts:student_create')
-
     initial = {}
-    if preset_role in User.Role.values:
+    if preset_role in (User.Role.SECURITY, User.Role.ADMIN):
         initial['role'] = preset_role
 
     form = CreateUserForm(request.POST or None, initial=initial)
@@ -388,7 +361,7 @@ def user_create(request):
         user = form.save()
         messages.success(
             request,
-            f'Account "{user.label_with_username}" created as {user.get_role_display()}.',
+            f'Staff account "{user.label_with_username}" created as {user.get_role_display()}.',
         )
         return redirect('accounts:user_list')
 
@@ -397,7 +370,7 @@ def user_create(request):
         'accounts/user_form.html',
         {
             'form': form,
-            'page_title': 'Add Person',
+            'page_title': 'Add Staff',
             'is_edit': False,
         },
     )
@@ -468,8 +441,15 @@ def user_toggle_active(request, pk):
         messages.error(request, 'You cannot deactivate your own account.')
         return redirect('accounts:user_list')
 
+    if target_user.approval_status != User.ApprovalStatus.APPROVED:
+        messages.error(
+            request,
+            'Pending or rejected sign-ups must be handled on Pending Requests.',
+        )
+        return redirect('accounts:pending_requests')
+
     target_user.is_active = not target_user.is_active
     target_user.save(update_fields=['is_active'])
-    state = 'activated' if target_user.is_active else 'deactivated'
+    state = 'turned on' if target_user.is_active else 'turned off'
     messages.success(request, f'Account "{target_user.username}" {state}.')
     return redirect('accounts:user_list')
