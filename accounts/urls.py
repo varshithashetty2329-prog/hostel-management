@@ -5,18 +5,18 @@ from . import views
 app_name = 'accounts'
 
 urlpatterns = [
-    path('', views.home_view, name='home'),
-    # Kept so Django's LOGIN_URL shows the three-button login chooser page.
-    path('login/', views.home_view, name='login'),
-    path('login/student/', views.student_login_view, name='student_login'),
-    path('login/warden/', views.warden_login_view, name='warden_login'),
-    path('login/security/', views.security_login_view, name='security_login'),
+    path('', views.auth_view, name='home'),
+    path('login/', views.auth_view, name='login'),
+    path('signup/', views.signup_view, name='signup'),
     path('logout/', views.logout_view, name='logout'),
     path('dashboard/', views.dashboard_redirect, name='dashboard_redirect'),
     path('dashboard/admin/', views.admin_dashboard, name='admin_dashboard'),
     path('dashboard/resident/', views.resident_dashboard, name='resident_dashboard'),
     path('dashboard/security/', views.security_dashboard, name='security_dashboard'),
     path('users/', views.user_list, name='user_list'),
+    path('users/pending/', views.pending_requests, name='pending_requests'),
+    path('users/<int:pk>/approve/', views.approve_request, name='approve_request'),
+    path('users/<int:pk>/reject/', views.reject_request, name='reject_request'),
     path('users/add/', views.user_create, name='user_create'),
     path('users/students/add/', views.student_create, name='student_create'),
     path(

@@ -15,10 +15,10 @@ from .decorators import role_required
 from .forms import (
     CreateUserForm,
     EditUserForm,
-    StaffLoginForm,
+    SignUpForm,
     StudentCreateForm,
     StudentEditForm,
-    StudentLoginForm,
+    UnifiedLoginForm,
     generate_temp_password,
 )
 from .models import User
@@ -34,93 +34,61 @@ def get_dashboard_url_name(user):
     return role_map.get(user.role, 'accounts:login')
 
 
-def home_view(request):
-    """Front page showing three large buttons: Student, Warden, and Security Login."""
+def auth_view(request, default_tab='login'):
+    """
+    Unified Login and Sign Up page.
+    - Login tab: Login as dropdown, mobile number or username, password.
+    - Sign Up tab: Sign up as dropdown, full name, 10-digit mobile, parent's name
+      (for Student only), password, confirm password. New sign-ups stay Pending
+      until a Warden approves them and NEVER receive staff or superuser access.
+    """
     if request.user.is_authenticated:
         return redirect(get_dashboard_url_name(request.user))
-    return render(request, 'accounts/login_choice.html')
 
+    active_tab = request.GET.get('tab', default_tab).strip().lower()
+    if active_tab not in ('login', 'signup'):
+        active_tab = 'login'
 
-def student_login_view(request):
-    """Student Login page using mobile number + password."""
-    if request.user.is_authenticated:
-        return redirect(get_dashboard_url_name(request.user))
+    login_form = UnifiedLoginForm(request)
+    signup_form = SignUpForm()
 
-    form = StudentLoginForm(request, data=request.POST or None)
-    if request.method == 'POST' and form.is_valid():
-        user = form.get_user()
-        login(request, user)
-        messages.success(request, f'Welcome back, {user.display_name}!')
-        return redirect(get_dashboard_url_name(user))
+    if request.method == 'POST':
+        action = request.POST.get('action', 'login')
+        if action == 'signup':
+            active_tab = 'signup'
+            signup_form = SignUpForm(request.POST)
+            if signup_form.is_valid():
+                new_user = signup_form.save()
+                messages.success(
+                    request,
+                    f'Sign-up request submitted for {new_user.display_name} '
+                    f'({new_user.get_role_display()}). '
+                    'You can log in after a Warden approves your account.',
+                )
+                return redirect('accounts:login')
+        else:
+            active_tab = 'login'
+            login_form = UnifiedLoginForm(request, data=request.POST)
+            if login_form.is_valid():
+                user = login_form.get_user()
+                login(request, user)
+                messages.success(request, f'Welcome back, {user.display_name}!')
+                return redirect(get_dashboard_url_name(user))
 
     return render(
         request,
-        'accounts/login.html',
+        'accounts/auth.html',
         {
-            'form': form,
-            'login_title': 'Student Login',
-            'login_subtitle': 'Sign in using your registered mobile number and password.',
-            'button_class': 'btn-primary',
-            'badge_class': 'bg-primary',
-            'role_label': 'Student',
+            'login_form': login_form,
+            'signup_form': signup_form,
+            'active_tab': active_tab,
         },
     )
 
 
-def _staff_login_view(request, expected_role, title, subtitle, button_class, badge_class, role_label):
-    """Shared handler for Warden Login and Security Login pages."""
-    if request.user.is_authenticated:
-        return redirect(get_dashboard_url_name(request.user))
-
-    form = StaffLoginForm(
-        request,
-        expected_role=expected_role,
-        data=request.POST or None,
-    )
-    if request.method == 'POST' and form.is_valid():
-        user = form.get_user()
-        login(request, user)
-        messages.success(request, f'Welcome back, {user.display_name}!')
-        return redirect(get_dashboard_url_name(user))
-
-    return render(
-        request,
-        'accounts/login.html',
-        {
-            'form': form,
-            'login_title': title,
-            'login_subtitle': subtitle,
-            'button_class': button_class,
-            'badge_class': badge_class,
-            'role_label': role_label,
-        },
-    )
-
-
-def warden_login_view(request):
-    """Warden Login page using username + password."""
-    return _staff_login_view(
-        request,
-        expected_role=User.Role.ADMIN,
-        title='Warden Login',
-        subtitle='Sign in with your warden username and password.',
-        button_class='btn-dark',
-        badge_class='bg-dark',
-        role_label='Warden',
-    )
-
-
-def security_login_view(request):
-    """Security Login page using username + password."""
-    return _staff_login_view(
-        request,
-        expected_role=User.Role.SECURITY,
-        title='Security Login',
-        subtitle='Sign in with your security username and password.',
-        button_class='btn-success',
-        badge_class='bg-success',
-        role_label='Security',
-    )
+def signup_view(request):
+    """Convenience route opening the unified page with Sign Up active."""
+    return auth_view(request, default_tab='signup')
 
 
 @require_POST
@@ -139,7 +107,7 @@ def dashboard_redirect(request):
 
 @role_required(User.Role.ADMIN)
 def admin_dashboard(request):
-    """Dashboard for Admin / Warden."""
+    """Dashboard for Warden."""
     active_rooms = Room.objects.filter(is_active=True)
     total_beds = active_rooms.aggregate(total=Sum('capacity'))['total'] or 0
     occupied_beds = Allotment.objects.filter(
@@ -147,7 +115,9 @@ def admin_dashboard(request):
     ).count()
 
     active_residents = User.objects.filter(
-        role=User.Role.RESIDENT, is_active=True
+        role=User.Role.RESIDENT,
+        is_active=True,
+        approval_status=User.ApprovalStatus.APPROVED,
     )
     allotted_resident_ids = Allotment.objects.filter(
         is_active=True
@@ -180,7 +150,9 @@ def admin_dashboard(request):
         'inside_visitors_count': VisitorLog.objects.filter(
             check_out_time__isnull=True,
         ).count(),
-        'recent_users': User.objects.order_by('-date_joined')[:5],
+        'recent_users': User.objects.exclude(
+            approval_status=User.ApprovalStatus.PENDING
+        ).order_by('-date_joined')[:5],
     }
     return render(request, 'accounts/admin_dashboard.html', context)
 
@@ -253,12 +225,74 @@ def security_dashboard(request):
 
 
 @role_required(User.Role.ADMIN)
+def pending_requests(request):
+    """Warden view showing self sign-ups waiting for approval."""
+    pending_users = User.objects.filter(
+        approval_status=User.ApprovalStatus.PENDING
+    ).order_by('date_joined')
+    return render(
+        request,
+        'accounts/pending_requests.html',
+        {'pending_users': pending_users},
+    )
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def approve_request(request, pk):
+    """Approve a pending sign-up without ever granting staff or superuser access."""
+    target_user = get_object_or_404(
+        User,
+        pk=pk,
+        approval_status=User.ApprovalStatus.PENDING,
+    )
+    target_user.approval_status = User.ApprovalStatus.APPROVED
+    target_user.is_active = True
+    target_user.is_staff = False
+    target_user.is_superuser = False
+    target_user.save(
+        update_fields=['approval_status', 'is_active', 'is_staff', 'is_superuser']
+    )
+    messages.success(
+        request,
+        f'Approved {target_user.display_name} ({target_user.get_role_display()}). '
+        'They can now log in.',
+    )
+    return redirect('accounts:pending_requests')
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def reject_request(request, pk):
+    """Reject a pending sign-up request so the account cannot log in."""
+    target_user = get_object_or_404(
+        User,
+        pk=pk,
+        approval_status=User.ApprovalStatus.PENDING,
+    )
+    target_user.approval_status = User.ApprovalStatus.REJECTED
+    target_user.is_active = False
+    target_user.is_staff = False
+    target_user.is_superuser = False
+    target_user.save(
+        update_fields=['approval_status', 'is_active', 'is_staff', 'is_superuser']
+    )
+    messages.info(
+        request,
+        f'Rejected sign-up request for {target_user.display_name}.',
+    )
+    return redirect('accounts:pending_requests')
+
+
+@role_required(User.Role.ADMIN)
 def user_list(request):
-    """Admin/Warden view to list, filter, and search all user accounts."""
+    """Warden view to list, filter, and search approved/existing accounts."""
     role_filter = request.GET.get('role', '').strip().upper()
     query = request.GET.get('q', '').strip()
 
-    users = User.objects.all().order_by('role', 'username')
+    users = User.objects.exclude(
+        approval_status=User.ApprovalStatus.PENDING
+    ).order_by('role', 'username')
 
     if role_filter in User.Role.values:
         users = users.filter(role=role_filter)
@@ -308,10 +342,7 @@ def student_create(request):
 
 @role_required(User.Role.ADMIN)
 def student_credentials(request):
-    """
-    Show a student's generated temporary password strictly ONCE.
-    `pop()` removes it from the session immediately after reading.
-    """
+    """Show a student's generated temporary password strictly ONCE."""
     credentials = request.session.pop('one_time_credentials', None)
     return render(
         request,
@@ -382,7 +413,6 @@ def user_edit(request, pk):
         form = StudentEditForm(request.POST or None, instance=target_user)
         if request.method == 'POST' and form.is_valid():
             updated = form.save()
-            # Keep auto-generated username in sync when mobile number changes.
             if updated.username == old_phone and updated.username != updated.phone:
                 updated.username = updated.phone
                 updated.save(update_fields=['username'])
@@ -403,7 +433,6 @@ def user_edit(request, pk):
     form = EditUserForm(request.POST or None, instance=target_user)
 
     if request.method == 'POST' and form.is_valid():
-        # Prevent the currently logged-in warden from locking themselves out.
         if target_user == request.user and not form.cleaned_data['is_active']:
             form.add_error('is_active', 'You cannot turn off your own account.')
         elif (
@@ -433,7 +462,7 @@ def user_edit(request, pk):
 @role_required(User.Role.ADMIN)
 @require_POST
 def user_toggle_active(request, pk):
-    """Quickly activate or deactivate a user account."""
+    """Quickly activate or deactivate an approved account."""
     target_user = get_object_or_404(User, pk=pk)
     if target_user == request.user:
         messages.error(request, 'You cannot deactivate your own account.')

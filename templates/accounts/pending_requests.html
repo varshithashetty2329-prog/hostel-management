@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+
+{% block title %}Pending Requests | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Pending Requests</h1>
+        <p class="text-muted mb-0">
+            Review new sign-up requests. People cannot log in until you approve them.
+        </p>
+    </div>
+    <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">Back to People</a>
+</div>
+
+<div class="card content-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Full Name</th>
+                    <th>Mobile Number</th>
+                    <th>Requested Role</th>
+                    <th>Parent's Name</th>
+                    <th>Requested On</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for req_user in pending_users %}
+                    <tr>
+                        <td class="fw-medium">{{ req_user.display_name }}</td>
+                        <td><code>{{ req_user.phone|default:req_user.username }}</code></td>
+                        <td>
+                            {% if req_user.role == 'ADMIN' %}
+                                <span class="badge bg-dark">{{ req_user.get_role_display }}</span>
+                            {% elif req_user.role == 'SECURITY' %}
+                                <span class="badge bg-success">{{ req_user.get_role_display }}</span>
+                            {% else %}
+                                <span class="badge bg-primary">{{ req_user.get_role_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ req_user.parent_name|default:"-" }}</td>
+                        <td class="small text-muted">{{ req_user.date_joined|date:"d M Y, h:i A" }}</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-2">
+                                <form method="post" action="{% url 'accounts:approve_request' req_user.pk %}" class="m-0">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                                </form>
+                                <form method="post" action="{% url 'accounts:reject_request' req_user.pk %}" class="m-0">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-5">
+                            No pending sign-up requests right now.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

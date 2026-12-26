@@ -14,11 +14,22 @@ class User(AbstractUser):
         RESIDENT = 'RESIDENT', 'Student'
         SECURITY = 'SECURITY', 'Security'
 
+    class ApprovalStatus(models.TextChoices):
+        APPROVED = 'APPROVED', 'Approved'
+        PENDING = 'PENDING', 'Pending'
+        REJECTED = 'REJECTED', 'Rejected'
+
     role = models.CharField(
         max_length=15,
         choices=Role.choices,
         default=Role.RESIDENT,
         help_text='Determines which dashboard and modules this user can access.',
+    )
+    approval_status = models.CharField(
+        max_length=15,
+        choices=ApprovalStatus.choices,
+        default=ApprovalStatus.APPROVED,
+        help_text='Self sign-ups stay Pending until a Warden approves them.',
     )
     phone = models.CharField(max_length=15, blank=True)
     parent_name = models.CharField(

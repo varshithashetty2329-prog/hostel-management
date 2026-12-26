@@ -13,15 +13,22 @@ class CustomUserAdmin(UserAdmin):
         'first_name',
         'last_name',
         'role',
+        'approval_status',
         'phone',
         'is_active',
     )
-    list_filter = ('role', 'is_active', 'is_staff')
+    list_filter = ('role', 'approval_status', 'is_active', 'is_staff')
     search_fields = ('username', 'first_name', 'last_name', 'phone', 'email')
 
     fieldsets = UserAdmin.fieldsets + (
-        ('Hostel Profile', {'fields': ('role', 'phone', 'parent_name', 'guardian_phone')}),
+        (
+            'Hostel Profile',
+            {'fields': ('role', 'approval_status', 'phone', 'parent_name', 'guardian_phone')},
+        ),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
-        ('Hostel Profile', {'fields': ('role', 'phone', 'parent_name', 'guardian_phone')}),
+        (
+            'Hostel Profile',
+            {'fields': ('role', 'approval_status', 'phone', 'parent_name', 'guardian_phone')},
+        ),
     )

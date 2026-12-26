@@ -39,6 +39,14 @@
                                 <a class="nav-link" href="{% url 'accounts:user_list' %}">People</a>
                             </li>
                             <li class="nav-item">
+                                <a class="nav-link" href="{% url 'accounts:pending_requests' %}">
+                                    Pending Requests
+                                    {% if pending_requests_count > 0 %}
+                                        <span class="badge rounded-pill bg-danger ms-1">{{ pending_requests_count }}</span>
+                                    {% endif %}
+                                </a>
+                            </li>
+                            <li class="nav-item">
                                 <a class="nav-link" href="{% url 'rooms:room_list' %}">Rooms</a>
                             </li>
                             <li class="nav-item">

@@ -4,6 +4,7 @@ import string
 from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import UserCreationForm
+from django.db.models import Q
 
 from .models import User
 
@@ -63,41 +64,30 @@ def _split_full_name(full_name):
     return parts[0], parts[1]
 
 
-class RoleLoginMixin:
-    """Shared validation checking that an authenticated user matches the login page."""
-
-    expected_role = None
-
-    def _wrong_role_message(self, user):
-        login_label_map = {
-            User.Role.RESIDENT: 'Student Login',
-            User.Role.ADMIN: 'Warden Login',
-            User.Role.SECURITY: 'Security Login',
-        }
-        correct_page = login_label_map.get(user.role, 'the correct login page')
-        return (
-            f'This is a {user.get_role_display()} account. '
-            f'Please go back and use {correct_page}.'
-        )
-
-    def get_user(self):
-        return getattr(self, 'user_cache', None)
+SIGNUP_ROLE_CHOICES = [
+    (User.Role.RESIDENT, 'Student'),
+    (User.Role.SECURITY, 'Security'),
+    (User.Role.ADMIN, 'Warden'),
+]
 
 
-class StudentLoginForm(RoleLoginMixin, forms.Form):
-    """Student login using Mobile number and password via Django authenticate()."""
+class UnifiedLoginForm(forms.Form):
+    """
+    Single Login form for all three roles.
+    Accepts a mobile number or username plus password, and verifies
+    that the account matches the role selected in "Login as".
+    """
 
-    expected_role = User.Role.RESIDENT
-
-    phone = forms.CharField(
-        max_length=15,
-        label='Mobile number',
+    role = forms.ChoiceField(
+        choices=SIGNUP_ROLE_CHOICES,
+        label='Login as',
+        initial=User.Role.RESIDENT,
+    )
+    identifier = forms.CharField(
+        max_length=150,
+        label='Mobile number or username',
         widget=forms.TextInput(
-            attrs={
-                'placeholder': 'Enter your mobile number',
-                'autofocus': True,
-                'inputmode': 'tel',
-            }
+            attrs={'placeholder': 'Enter mobile number or username', 'autofocus': True}
         ),
     )
     password = forms.CharField(
@@ -111,22 +101,27 @@ class StudentLoginForm(RoleLoginMixin, forms.Form):
         super().__init__(*args, **kwargs)
         _apply_bootstrap_classes(self)
 
+    def get_user(self):
+        return self.user_cache
+
     def clean(self):
         cleaned_data = super().clean()
-        phone = (cleaned_data.get('phone') or '').strip()
+        chosen_role = cleaned_data.get('role')
+        identifier = (cleaned_data.get('identifier') or '').strip()
         password = cleaned_data.get('password')
 
-        if not phone or not password:
+        if not chosen_role or not identifier or not password:
             return cleaned_data
 
-        # Look up matching accounts by phone number and verify via Django authenticate().
-        # Check Student accounts first so role matching is unambiguous.
+        # Look up matching account(s) by username or mobile number.
         candidates = list(
-            User.objects.filter(phone=phone).order_by('id')
+            User.objects.filter(Q(username=identifier) | Q(phone=identifier)).order_by('id')
         )
-        candidates.sort(key=lambda u: 0 if u.role == self.expected_role else 1)
+        # Prefer accounts whose role matches the dropdown choice first.
+        candidates.sort(key=lambda u: 0 if u.role == chosen_role else 1)
 
         matched_user = None
+        inactive_match = None
         for candidate in candidates:
             authed = authenticate(
                 self.request,
@@ -136,64 +131,139 @@ class StudentLoginForm(RoleLoginMixin, forms.Form):
             if authed is not None:
                 matched_user = authed
                 break
+            if not candidate.is_active and candidate.check_password(password):
+                inactive_match = candidate
 
         if matched_user is None:
+            if inactive_match is not None:
+                if inactive_match.approval_status == User.ApprovalStatus.PENDING:
+                    raise forms.ValidationError(
+                        'Your sign-up request is waiting for Warden approval. '
+                        'Please try logging in after it is approved.'
+                    )
+                if inactive_match.approval_status == User.ApprovalStatus.REJECTED:
+                    raise forms.ValidationError(
+                        'Your sign-up request was rejected by the Warden. '
+                        'Please contact the hostel office.'
+                    )
+                raise forms.ValidationError(
+                    'Your account is currently turned off. Please contact the Warden.'
+                )
             raise forms.ValidationError(
-                'Invalid mobile number or password. Please try again.'
+                'Invalid mobile number/username or password. Please try again.'
             )
 
-        if matched_user.role != self.expected_role:
-            raise forms.ValidationError(self._wrong_role_message(matched_user))
+        if matched_user.role != chosen_role:
+            raise forms.ValidationError(
+                f'This is a {matched_user.get_role_display()} account. '
+                f'Please select "{matched_user.get_role_display()}" in "Login as".'
+            )
 
         self.user_cache = matched_user
         return cleaned_data
 
 
-class StaffLoginForm(RoleLoginMixin, forms.Form):
-    """Warden and Security login using username and password via Django authenticate()."""
+class SignUpForm(UserCreationForm):
+    """
+    Public Sign Up form for Student, Security, or Warden.
+    - New sign-ups start as PENDING & inactive until an existing Warden approves them.
+    - NEVER grants is_staff or is_superuser.
+    - Parent's name is shown and required ONLY when signing up as Student.
+    """
 
-    username = forms.CharField(
-        max_length=150,
-        label='Username',
+    role = forms.ChoiceField(
+        choices=SIGNUP_ROLE_CHOICES,
+        label='Sign up as',
+        initial=User.Role.RESIDENT,
+    )
+    full_name = forms.CharField(
+        max_length=250,
+        required=True,
+        label='Full name',
+        widget=forms.TextInput(attrs={'placeholder': 'Enter your full name'}),
+    )
+    phone = forms.CharField(
+        max_length=10,
+        required=True,
+        label='Mobile number',
+        help_text='Exactly 10 digits. Used as your login ID.',
         widget=forms.TextInput(
-            attrs={'placeholder': 'Enter your username', 'autofocus': True}
+            attrs={
+                'placeholder': 'e.g. 9876543210',
+                'inputmode': 'numeric',
+                'maxlength': '10',
+            }
         ),
     )
-    password = forms.CharField(
-        label='Password',
-        widget=forms.PasswordInput(attrs={'placeholder': 'Enter your password'}),
+    parent_name = forms.CharField(
+        max_length=150,
+        required=False,
+        label="Parent's name",
+        widget=forms.TextInput(attrs={'placeholder': "Enter parent's full name"}),
     )
 
-    def __init__(self, request=None, expected_role=None, *args, **kwargs):
-        self.request = request
-        self.expected_role = expected_role
-        self.user_cache = None
+    class Meta:
+        model = User
+        fields = [
+            'role',
+            'full_name',
+            'phone',
+            'parent_name',
+            'password1',
+            'password2',
+        ]
+
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['password1'].label = 'Password'
+        self.fields['password1'].help_text = (
+            'At least 8 characters. Avoid common words or only numbers.'
+        )
+        self.fields['password1'].widget.attrs['placeholder'] = 'Create a password'
+
+        self.fields['password2'].label = 'Confirm password'
+        self.fields['password2'].help_text = 'Type the same password again.'
+        self.fields['password2'].widget.attrs['placeholder'] = 'Re-enter password'
         _apply_bootstrap_classes(self)
+
+    def clean_phone(self):
+        return _validate_ten_digit_phone(self.cleaned_data.get('phone'))
 
     def clean(self):
         cleaned_data = super().clean()
-        username = (cleaned_data.get('username') or '').strip()
-        password = cleaned_data.get('password')
+        role = cleaned_data.get('role')
+        parent_name = (cleaned_data.get('parent_name') or '').strip()
 
-        if not username or not password:
-            return cleaned_data
+        if role == User.Role.RESIDENT:
+            if not parent_name:
+                self.add_error('parent_name', "Parent's name is required for students.")
+            cleaned_data['parent_name'] = parent_name
+        else:
+            cleaned_data['parent_name'] = ''
 
-        matched_user = authenticate(
-            self.request,
-            username=username,
-            password=password,
-        )
-        if matched_user is None:
-            raise forms.ValidationError(
-                'Invalid username or password. Please try again.'
-            )
-
-        if self.expected_role and matched_user.role != self.expected_role:
-            raise forms.ValidationError(self._wrong_role_message(matched_user))
-
-        self.user_cache = matched_user
         return cleaned_data
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
+        phone = self.cleaned_data['phone']
+
+        user.first_name = first_name
+        user.last_name = last_name
+        user.phone = phone
+        user.username = phone
+        user.role = self.cleaned_data['role']
+        user.parent_name = self.cleaned_data.get('parent_name', '')
+
+        # Safety rules: pending approval, cannot log in, NEVER staff or superuser.
+        user.approval_status = User.ApprovalStatus.PENDING
+        user.is_active = False
+        user.is_staff = False
+        user.is_superuser = False
+
+        if commit:
+            user.save()
+        return user
 
 
 class StudentCreateForm(forms.ModelForm):
@@ -243,7 +313,7 @@ class StudentCreateForm(forms.ModelForm):
         return _validate_ten_digit_phone(self.cleaned_data.get('phone'))
 
     def save(self, commit=True):
-        """Create student account and return (user, temporary_password)."""
+        """Create approved student account and return (user, temporary_password)."""
         user = super().save(commit=False)
         first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
         phone = self.cleaned_data['phone']
@@ -255,6 +325,10 @@ class StudentCreateForm(forms.ModelForm):
         user.username = phone
         user.parent_name = self.cleaned_data['parent_name'].strip()
         user.role = User.Role.RESIDENT
+        user.approval_status = User.ApprovalStatus.APPROVED
+        user.is_active = True
+        user.is_staff = False
+        user.is_superuser = False
         user.set_password(temp_password)
 
         if commit:
@@ -326,10 +400,8 @@ class StudentEditForm(forms.ModelForm):
 
 class CreateUserForm(UserCreationForm):
     """
-    Simple Add Person form for Warden.
-    Keeps only the essential fields: Full name, Username, Phone number,
-    Role, Password, and Confirm password.
-    Other database columns (email, guardian_phone) remain untouched in SQLite.
+    Simple Add Staff form for Warden (Security / Warden accounts).
+    Keeps only: Full name, Username, Phone number, Role, Password, Confirm password.
     """
 
     full_name = forms.CharField(
@@ -405,13 +477,14 @@ class CreateUserForm(UserCreationForm):
         user.first_name = first_name
         user.last_name = last_name
         user.phone = (self.cleaned_data.get('phone') or '').strip()
+        user.approval_status = User.ApprovalStatus.APPROVED
         if commit:
             user.save()
         return user
 
 
 class EditUserForm(forms.ModelForm):
-    """Simple form used by Warden to edit an existing person."""
+    """Simple form used by Warden to edit an existing staff person."""
 
     full_name = forms.CharField(
         max_length=250,

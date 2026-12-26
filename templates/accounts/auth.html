@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+
+{% block title %}Login or Sign Up | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-3 my-md-4">
+    <div class="col-md-8 col-lg-5">
+        <div class="text-center mb-3">
+            <h1 class="h3 fw-bold mb-1">Hostel/PG Management System</h1>
+            <p class="text-muted small mb-0">Log in to your account or request a new one.</p>
+        </div>
+
+        <div class="card content-card">
+            <!-- Login / Sign Up Tabs -->
+            <div class="card-header bg-white pt-3 pb-0 px-4 border-bottom-0">
+                <ul class="nav nav-tabs nav-fill" id="authTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button
+                            class="nav-link fw-semibold {% if active_tab != 'signup' %}active{% endif %}"
+                            id="login-tab"
+                            data-bs-toggle="tab"
+                            data-bs-target="#login-pane"
+                            type="button"
+                            role="tab"
+                            aria-controls="login-pane"
+                            aria-selected="{% if active_tab != 'signup' %}true{% else %}false{% endif %}"
+                        >
+                            Login
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button
+                            class="nav-link fw-semibold {% if active_tab == 'signup' %}active{% endif %}"
+                            id="signup-tab"
+                            data-bs-toggle="tab"
+                            data-bs-target="#signup-pane"
+                            type="button"
+                            role="tab"
+                            aria-controls="signup-pane"
+                            aria-selected="{% if active_tab == 'signup' %}true{% else %}false{% endif %}"
+                        >
+                            Sign Up
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card-body p-4">
+                <div class="tab-content" id="authTabContent">
+                    <!-- LOGIN TAB -->
+                    <div
+                        class="tab-pane fade {% if active_tab != 'signup' %}show active{% endif %}"
+                        id="login-pane"
+                        role="tabpanel"
+                        aria-labelledby="login-tab"
+                    >
+                        {% if login_form.non_field_errors %}
+                            <div class="alert alert-danger py-2 small" role="alert">
+                                {% for error in login_form.non_field_errors %}
+                                    <div>{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'accounts:login' %}" novalidate>
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="login">
+
+                            {% for field in login_form %}
+                                <div class="mb-3">
+                                    <label for="{{ field.id_for_label }}" class="form-label">
+                                        {{ field.label }}
+                                    </label>
+                                    {{ field }}
+                                    {% for error in field.errors %}
+                                        <div class="text-danger small mt-1">{{ error }}</div>
+                                    {% endfor %}
+                                </div>
+                            {% endfor %}
+
+                            <button type="submit" class="btn btn-primary w-100 mt-2">
+                                Login
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- SIGN UP TAB -->
+                    <div
+                        class="tab-pane fade {% if active_tab == 'signup' %}show active{% endif %}"
+                        id="signup-pane"
+                        role="tabpanel"
+                        aria-labelledby="signup-tab"
+                    >
+                        <div class="alert alert-info py-2 small mb-3">
+                            New accounts need <strong>Warden approval</strong> before you can log in.
+                        </div>
+
+                        {% if signup_form.non_field_errors %}
+                            <div class="alert alert-danger py-2 small" role="alert">
+                                {% for error in signup_form.non_field_errors %}
+                                    <div>{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'accounts:login' %}" novalidate>
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="signup">
+
+                            <div class="mb-3">
+                                <label for="{{ signup_form.role.id_for_label }}" class="form-label">
+                                    {{ signup_form.role.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ signup_form.role }}
+                                {% for error in signup_form.role.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="{{ signup_form.full_name.id_for_label }}" class="form-label">
+                                    {{ signup_form.full_name.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ signup_form.full_name }}
+                                {% for error in signup_form.full_name.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="{{ signup_form.phone.id_for_label }}" class="form-label">
+                                    {{ signup_form.phone.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ signup_form.phone }}
+                                <div class="form-text">{{ signup_form.phone.help_text }}</div>
+                                {% for error in signup_form.phone.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <!-- Shown ONLY when "Sign up as" is Student -->
+                            <div class="mb-3" id="parentNameWrapper">
+                                <label for="{{ signup_form.parent_name.id_for_label }}" class="form-label">
+                                    {{ signup_form.parent_name.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ signup_form.parent_name }}
+                                {% for error in signup_form.parent_name.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-sm-6">
+                                    <label for="{{ signup_form.password1.id_for_label }}" class="form-label">
+                                        {{ signup_form.password1.label }} <span class="text-danger">*</span>
+                                    </label>
+                                    {{ signup_form.password1 }}
+                                    <div class="form-text">{{ signup_form.password1.help_text }}</div>
+                                    {% for error in signup_form.password1.errors %}
+                                        <div class="text-danger small mt-1">{{ error }}</div>
+                                    {% endfor %}
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="{{ signup_form.password2.id_for_label }}" class="form-label">
+                                        {{ signup_form.password2.label }} <span class="text-danger">*</span>
+                                    </label>
+                                    {{ signup_form.password2 }}
+                                    <div class="form-text">{{ signup_form.password2.help_text }}</div>
+                                    {% for error in signup_form.password2.errors %}
+                                        <div class="text-danger small mt-1">{{ error }}</div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-success w-100 mt-1">
+                                Submit Sign-Up Request
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Show Parent's name field ONLY when "Sign up as" is Student (RESIDENT).
+function toggleParentNameField() {
+    const roleSelect = document.getElementById('{{ signup_form.role.id_for_label }}');
+    const wrapper = document.getElementById('parentNameWrapper');
+    if (!roleSelect || !wrapper) return;
+    wrapper.style.display = (roleSelect.value === 'RESIDENT') ? '' : 'none';
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const roleSelect = document.getElementById('{{ signup_form.role.id_for_label }}');
+    if (roleSelect) {
+        roleSelect.addEventListener('change', toggleParentNameField);
+        toggleParentNameField();
+    }
+});
+</script>
+{% endblock %}

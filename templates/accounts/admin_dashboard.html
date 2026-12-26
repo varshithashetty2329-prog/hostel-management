@@ -8,6 +8,15 @@
     <p class="text-muted mb-0">Quickly add students, create rooms, and assign beds.</p>
 </div>
 
+{% if pending_requests_count > 0 %}
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <span>
+            <strong>{{ pending_requests_count }} pending sign-up request(s)</strong> waiting for your approval.
+        </span>
+        <a href="{% url 'accounts:pending_requests' %}" class="btn btn-sm btn-warning">Review Requests</a>
+    </div>
+{% endif %}
+
 <!-- Large Quick-Action Buttons -->
 <div class="row g-3 mb-4">
     <div class="col-md-4">
