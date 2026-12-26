@@ -10,8 +10,8 @@ class User(AbstractUser):
     """
 
     class Role(models.TextChoices):
-        ADMIN = 'ADMIN', 'Admin / Warden'
-        RESIDENT = 'RESIDENT', 'Resident'
+        ADMIN = 'ADMIN', 'Warden'
+        RESIDENT = 'RESIDENT', 'Student'
         SECURITY = 'SECURITY', 'Security'
 
     role = models.CharField(
@@ -50,6 +50,14 @@ class User(AbstractUser):
         """Return full name if set, otherwise fall back to username."""
         full = self.get_full_name().strip()
         return full if full else self.username
+
+    @property
+    def label_with_username(self):
+        """Return 'Full Name (@username)' for dropdowns and tables."""
+        full = self.get_full_name().strip()
+        if full:
+            return f'{full} (@{self.username})'
+        return f'@{self.username}'
 
     def __str__(self):
         return f'{self.display_name} ({self.get_role_display()})'

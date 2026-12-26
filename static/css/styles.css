@@ -39,6 +39,12 @@ main {
     background-color: #f8fafc;
 }
 
+.quick-action-btn {
+    border-radius: 0.75rem;
+    padding: 0.9rem 1.25rem;
+    font-weight: 600;
+}
+
 /* Hide navigation and buttons when printing receipts or reports */
 @media print {
     .no-print,

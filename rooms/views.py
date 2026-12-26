@@ -166,20 +166,35 @@ def allotment_create(request):
                     allotment = form.save()
                     messages.success(
                         request,
-                        f'Allotted {allotment.resident.display_name} to '
-                        f'Room {allotment.room.room_number}.',
+                        f'Room {allotment.room.room_number} given to '
+                        f'{allotment.resident.display_name}.',
                     )
                     return redirect('rooms:room_detail', pk=allotment.room.pk)
         except IntegrityError:
             form.add_error(
                 None,
-                'This resident already has an active room allotment. Please refresh and try again.',
+                'This student already has an active room booking. Please refresh and try again.',
             )
+
+    room_qs = form.fields['room'].queryset
+    resident_qs = form.fields['resident'].queryset
+    has_any_rooms = room_qs.exists()
+    has_available_rooms = any(r.occupied_count < r.capacity for r in room_qs)
+    has_any_residents = User.objects.filter(
+        role=User.Role.RESIDENT, is_active=True
+    ).exists()
+    has_unallotted_residents = resident_qs.exists()
 
     return render(
         request,
         'rooms/allotment_form.html',
-        {'form': form},
+        {
+            'form': form,
+            'has_any_rooms': has_any_rooms,
+            'has_available_rooms': has_available_rooms,
+            'has_any_residents': has_any_residents,
+            'has_unallotted_residents': has_unallotted_residents,
+        },
     )
 
 
@@ -189,7 +204,7 @@ def allotment_vacate(request, pk):
     """Mark an active allotment as vacated so the bed becomes available again."""
     allotment = get_object_or_404(Allotment, pk=pk)
     if not allotment.is_active:
-        messages.info(request, 'This allotment is already vacated.')
+        messages.info(request, 'This room booking is already vacated.')
     else:
         allotment.vacate()
         messages.success(

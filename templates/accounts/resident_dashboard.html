@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
 
-{% block title %}Resident Dashboard | Hostel/PG Manager{% endblock %}
+{% block title %}Student Dashboard | Hostel/PG Manager{% endblock %}
 
 {% block content %}
 <div class="mb-4">
     <h1 class="h3 fw-bold mb-1">Welcome, {{ profile.display_name }}</h1>
-    <p class="text-muted mb-0">Resident Dashboard &mdash; you can only view your own personal records.</p>
+    <p class="text-muted mb-0">Student Dashboard &mdash; you can only view your own personal records.</p>
 </div>
 
 <div class="row g-4">
@@ -59,7 +59,7 @@
                             Rent: &#8377;{{ active_allotment.room.monthly_rent }}/month
                         </div>
                     {% else %}
-                        <p class="text-muted small mb-0">No room allotted yet. Contact the Admin/Warden.</p>
+                        <p class="text-muted small mb-0">No room assigned yet. Contact the Warden.</p>
                     {% endif %}
                 </div>
             </div>

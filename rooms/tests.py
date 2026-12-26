@@ -152,3 +152,18 @@ class RoomsModuleTests(TestCase):
         self.client.force_login(self.security)
         self.assertEqual(self.client.get(reverse('rooms:room_list')).status_code, 403)
         self.assertEqual(self.client.get(reverse('rooms:my_room')).status_code, 403)
+
+    def test_allotment_dropdown_labels_and_empty_states(self):
+        self.client.force_login(self.admin)
+        # Resident dropdown displays Full Name (@username).
+        resp = self.client.get(reverse('rooms:allotment_create'))
+        self.assertContains(resp, 'Ravi Kumar (@res1)')
+
+        # Delete rooms and residents to verify friendly empty-state prompts.
+        Room.objects.all().delete()
+        User.objects.filter(role=User.Role.RESIDENT).delete()
+        empty_resp = self.client.get(reverse('rooms:allotment_create'))
+        self.assertContains(empty_resp, 'No rooms yet.')
+        self.assertContains(empty_resp, 'No students yet.')
+        self.assertContains(empty_resp, 'Add Room')
+        self.assertContains(empty_resp, 'Add Student')

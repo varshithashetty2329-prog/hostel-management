@@ -30,7 +30,7 @@ class Room(models.Model):
     )
     capacity = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1)],
-        help_text='Maximum number of residents allowed in this room.',
+        help_text='Maximum number of students allowed in this room.',
     )
     monthly_rent = models.DecimalField(
         max_digits=8,
@@ -78,7 +78,7 @@ class Room(models.Model):
                         'capacity': (
                             f'Cannot set capacity to {self.capacity}. '
                             f'Room {self.room_number} currently has '
-                            f'{current_occupants} active resident(s).'
+                            f'{current_occupants} active student(s).'
                         )
                     }
                 )
@@ -134,13 +134,13 @@ class Allotment(models.Model):
 
         if self.resident_id:
             if not self.resident.is_resident:
-                errors['resident'] = 'Only users with the Resident role can be allotted a room.'
+                errors['resident'] = 'Only people with the Student role can be given a room.'
             elif self.is_active and not self.resident.is_active:
-                errors['resident'] = 'Cannot allot a room to an inactive resident account.'
+                errors['resident'] = 'Cannot give a room to an inactive student account.'
 
         if self.vacated_date and self.allotted_date:
             if self.vacated_date < self.allotted_date:
-                errors['vacated_date'] = 'Vacated date cannot be before the allotted date.'
+                errors['vacated_date'] = 'Vacated date cannot be before the move-in date.'
 
         if self.is_active and self.room_id:
             # Rule 1: Room must be active (not under maintenance).
@@ -162,7 +162,7 @@ class Allotment(models.Model):
                     errors['room'] = (
                         f'Room {self.room.room_number} is already full '
                         f'({occupied}/{self.room.capacity} beds occupied). '
-                        'Cannot allot.'
+                        'Cannot give room.'
                     )
 
         # Rule 3: Block duplicate active allotment for the same resident.
@@ -176,7 +176,7 @@ class Allotment(models.Model):
             if existing.exists():
                 current_room = existing.select_related('room').first().room
                 errors['resident'] = (
-                    f'{self.resident.display_name} is already allotted to '
+                    f'{self.resident.display_name} already has a booking in '
                     f'Room {current_room.room_number}. Vacate it first.'
                 )
 

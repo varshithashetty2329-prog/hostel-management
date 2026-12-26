@@ -67,17 +67,19 @@ def admin_dashboard(request):
         is_active=True, room__is_active=True
     ).count()
 
+    active_residents = User.objects.filter(
+        role=User.Role.RESIDENT, is_active=True
+    )
+    allotted_resident_ids = Allotment.objects.filter(
+        is_active=True
+    ).values_list('resident_id', flat=True)
+    residents_without_room = active_residents.exclude(
+        pk__in=allotted_resident_ids
+    ).count()
+
     context = {
-        'total_residents': User.objects.filter(
-            role=User.Role.RESIDENT, is_active=True
-        ).count(),
-        'total_security': User.objects.filter(
-            role=User.Role.SECURITY, is_active=True
-        ).count(),
-        'total_admins': User.objects.filter(
-            role=User.Role.ADMIN, is_active=True
-        ).count(),
-        'inactive_users': User.objects.filter(is_active=False).count(),
+        'total_residents': active_residents.count(),
+        'residents_without_room': residents_without_room,
         'total_rooms': active_rooms.count(),
         'total_beds': total_beds,
         'occupied_beds': occupied_beds,
@@ -145,19 +147,30 @@ def user_list(request):
 @role_required(User.Role.ADMIN)
 def user_create(request):
     """Admin/Warden view to create a new Resident, Security, or Admin account."""
-    form = CreateUserForm(request.POST or None)
+    preset_role = request.GET.get('role', '').strip().upper()
+    initial = {}
+    if preset_role in User.Role.values:
+        initial['role'] = preset_role
+
+    form = CreateUserForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         user = form.save()
         messages.success(
             request,
-            f'Account "{user.username}" created as {user.get_role_display()}.',
+            f'Account "{user.label_with_username}" created as {user.get_role_display()}.',
         )
         return redirect('accounts:user_list')
+
+    page_title = 'Add Student' if preset_role == User.Role.RESIDENT else 'Add Person'
 
     return render(
         request,
         'accounts/user_form.html',
-        {'form': form, 'page_title': 'Add User Account', 'is_edit': False},
+        {
+            'form': form,
+            'page_title': page_title,
+            'is_edit': False,
+        },
     )
 
 
@@ -170,16 +183,16 @@ def user_edit(request, pk):
     if request.method == 'POST' and form.is_valid():
         # Prevent the currently logged-in admin from locking themselves out.
         if target_user == request.user and not form.cleaned_data['is_active']:
-            form.add_error('is_active', 'You cannot deactivate your own account.')
+            form.add_error('is_active', 'You cannot turn off your own account.')
         elif (
             target_user == request.user
             and form.cleaned_data['role'] != User.Role.ADMIN
         ):
-            form.add_error('role', 'You cannot remove your own Admin role.')
+            form.add_error('role', 'You cannot remove your own Warden role.')
         else:
             form.save()
             messages.success(
-                request, f'Account "{target_user.username}" updated.'
+                request, f'Account "{target_user.label_with_username}" updated.'
             )
             return redirect('accounts:user_list')
 
@@ -188,7 +201,7 @@ def user_edit(request, pk):
         'accounts/user_form.html',
         {
             'form': form,
-            'page_title': f'Edit User: {target_user.username}',
+            'page_title': f'Edit: {target_user.label_with_username}',
             'is_edit': True,
             'target_user': target_user,
         },

@@ -1,20 +1,50 @@
 {% extends 'base.html' %}
 
-{% block title %}Allot Resident | Hostel/PG Manager{% endblock %}
+{% block title %}Give Room | Hostel/PG Manager{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-7">
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h1 class="h3 fw-bold mb-0">Allot Resident to Room</h1>
-            <a href="{% url 'rooms:allotment_list' %}" class="btn btn-outline-secondary btn-sm">Back to Allotments</a>
+            <div>
+                <h1 class="h3 fw-bold mb-0">Give Room</h1>
+                <p class="text-muted small mb-0">Assign a free bed to a student.</p>
+            </div>
+            <a href="{% url 'rooms:allotment_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
         </div>
+
+        <!-- Helpful empty-dropdown notices with direct buttons -->
+        {% if not has_any_rooms %}
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>No rooms yet.</strong> Add a room first before booking beds.</span>
+                <a href="{% url 'rooms:room_create' %}" class="btn btn-sm btn-primary">+ Add Room</a>
+            </div>
+        {% elif not has_available_rooms %}
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>All rooms are full.</strong> Add a new room or vacate a bed.</span>
+                <a href="{% url 'rooms:room_create' %}" class="btn btn-sm btn-primary">+ Add Room</a>
+            </div>
+        {% endif %}
+
+        {% if not has_any_residents %}
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>No students yet.</strong> Add a student first.</span>
+                <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-sm btn-primary">+ Add Student</a>
+            </div>
+        {% elif not has_unallotted_residents %}
+            <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><strong>Every student already has a room.</strong> Add a new student to give another bed.</span>
+                <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-sm btn-primary">+ Add Student</a>
+            </div>
+        {% endif %}
 
         <div class="card content-card">
             <div class="card-body p-4">
-                <div class="alert alert-info py-2 small mb-3">
-                    Full rooms are marked <strong>FULL</strong> and automatically blocked by the server on submit.
-                </div>
+                {% if has_any_rooms and has_available_rooms %}
+                    <div class="alert alert-light border py-2 small mb-3">
+                        Rooms marked <strong>FULL</strong> are blocked automatically if selected.
+                    </div>
+                {% endif %}
 
                 {% if form.non_field_errors %}
                     <div class="alert alert-danger py-2 small" role="alert">
@@ -33,6 +63,9 @@
                                 {{ field.label }} <span class="text-danger">*</span>
                             </label>
                             {{ field }}
+                            {% if field.help_text %}
+                                <div class="form-text">{{ field.help_text }}</div>
+                            {% endif %}
                             {% for error in field.errors %}
                                 <div class="text-danger small mt-1">{{ error }}</div>
                             {% endfor %}
@@ -40,7 +73,7 @@
                     {% endfor %}
 
                     <div class="d-flex gap-2 mt-4">
-                        <button type="submit" class="btn btn-primary">Allot Room</button>
+                        <button type="submit" class="btn btn-primary px-4">Give Room</button>
                         <a href="{% url 'rooms:room_list' %}" class="btn btn-outline-secondary">Cancel</a>
                     </div>
                 </form>

@@ -1,14 +1,17 @@
 {% extends 'base.html' %}
 
-{% block title %}Manage Users | Hostel/PG Manager{% endblock %}
+{% block title %}People | Hostel/PG Manager{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h1 class="h3 fw-bold mb-1">User Accounts</h1>
-        <p class="text-muted mb-0">Create and manage Admin/Warden, Resident, and Security accounts.</p>
+        <h1 class="h3 fw-bold mb-1">People</h1>
+        <p class="text-muted mb-0">Add or edit Student, Security, and Warden accounts.</p>
     </div>
-    <a href="{% url 'accounts:user_create' %}" class="btn btn-primary">+ Add User Account</a>
+    <div class="d-flex gap-2">
+        <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-primary">+ Add Student</a>
+        <a href="{% url 'accounts:user_create' %}" class="btn btn-outline-primary">+ Add Person</a>
+    </div>
 </div>
 
 <!-- Search and Role Filter -->
@@ -38,7 +41,7 @@
                 </select>
             </div>
             <div class="col-md-3 d-flex gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+                <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
                 <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary">Reset</a>
             </div>
         </form>
@@ -51,8 +54,7 @@
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th>Name</th>
-                    <th>Username</th>
+                    <th>Name &amp; Username</th>
                     <th>Role</th>
                     <th>Phone</th>
                     <th>Status</th>
@@ -62,8 +64,10 @@
             <tbody>
                 {% for account in users %}
                     <tr>
-                        <td class="fw-medium">{{ account.display_name }}</td>
-                        <td><code>{{ account.username }}</code></td>
+                        <td>
+                            <div class="fw-medium">{{ account.display_name }}</div>
+                            <div class="small text-muted">@{{ account.username }}</div>
+                        </td>
                         <td>
                             {% if account.role == 'ADMIN' %}
                                 <span class="badge bg-dark">{{ account.get_role_display }}</span>
@@ -93,9 +97,9 @@
                                     <form method="post" action="{% url 'accounts:user_toggle_active' account.pk %}" class="m-0">
                                         {% csrf_token %}
                                         {% if account.is_active %}
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Turn off</button>
                                         {% else %}
-                                            <button type="submit" class="btn btn-sm btn-outline-success">Activate</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Turn on</button>
                                         {% endif %}
                                     </form>
                                 {% endif %}
@@ -104,8 +108,17 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted py-4">
-                            No accounts match your filter.
+                        <td colspan="5" class="text-center py-5">
+                            <p class="text-muted mb-2">
+                                {% if query or role_filter %}
+                                    No matching people found.
+                                {% else %}
+                                    No students yet.
+                                {% endif %}
+                            </p>
+                            <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-primary btn-sm">
+                                + Add Student
+                            </a>
                         </td>
                     </tr>
                 {% endfor %}

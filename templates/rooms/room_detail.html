@@ -22,7 +22,7 @@
     <div class="d-flex gap-2">
         <a href="{% url 'rooms:room_edit' room.pk %}" class="btn btn-outline-primary">Edit Room</a>
         {% if room.is_active and not room.is_full %}
-            <a href="{% url 'rooms:allotment_create' %}?room={{ room.pk }}" class="btn btn-success">+ Allot Resident</a>
+            <a href="{% url 'rooms:allotment_create' %}?room={{ room.pk }}" class="btn btn-success">+ Give Room</a>
         {% else %}
             <a href="{% url 'rooms:allotment_create' %}?room={{ room.pk }}" class="btn btn-outline-secondary">Test Full-Room Block</a>
         {% endif %}
@@ -74,9 +74,9 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th>Resident</th>
+                            <th>Student</th>
                             <th>Phone</th>
-                            <th>Allotted Date</th>
+                            <th>Move-in Date</th>
                             <th class="text-end">Action</th>
                         </tr>
                     </thead>
@@ -85,7 +85,7 @@
                             <tr>
                                 <td>
                                     <div class="fw-medium">{{ item.resident.display_name }}</div>
-                                    <div class="small text-muted"><code>{{ item.resident.username }}</code></div>
+                                    <div class="small text-muted">@{{ item.resident.username }}</div>
                                 </td>
                                 <td>{{ item.resident.phone|default:"-" }}</td>
                                 <td>{{ item.allotted_date|date:"d M Y" }}</td>
@@ -100,7 +100,7 @@
                         {% empty %}
                             <tr>
                                 <td colspan="4" class="text-center text-muted py-4">
-                                    No residents currently allotted to this room.
+                                    No students currently staying in this room.
                                 </td>
                             </tr>
                         {% endfor %}
@@ -118,15 +118,15 @@
                     <table class="table table-sm align-middle mb-0 small">
                         <thead class="table-light">
                             <tr>
-                                <th>Resident</th>
-                                <th>Allotted</th>
+                                <th>Student</th>
+                                <th>Move-in</th>
                                 <th>Vacated</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for item in past_allotments %}
                                 <tr>
-                                    <td>{{ item.resident.display_name }}</td>
+                                    <td>{{ item.resident.label_with_username }}</td>
                                     <td>{{ item.allotted_date|date:"d M Y" }}</td>
                                     <td>{{ item.vacated_date|date:"d M Y" }}</td>
                                 </tr>

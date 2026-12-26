@@ -1,14 +1,14 @@
 {% extends 'base.html' %}
 
-{% block title %}Allotments | Hostel/PG Manager{% endblock %}
+{% block title %}Room Bookings | Hostel/PG Manager{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h1 class="h3 fw-bold mb-1">Room Allotments</h1>
-        <p class="text-muted mb-0">Track active and vacated resident room allotments.</p>
+        <h1 class="h3 fw-bold mb-1">Room Bookings</h1>
+        <p class="text-muted mb-0">Track active and past student room bookings.</p>
     </div>
-    <a href="{% url 'rooms:allotment_create' %}" class="btn btn-primary">+ Allot Resident</a>
+    <a href="{% url 'rooms:allotment_create' %}" class="btn btn-primary">Give Room</a>
 </div>
 
 <!-- Filter Bar -->
@@ -23,7 +23,7 @@
                     name="q"
                     value="{{ query }}"
                     class="form-control"
-                    placeholder="Room number or resident name..."
+                    placeholder="Room number or student name..."
                 >
             </div>
             <div class="col-md-4">
@@ -48,9 +48,9 @@
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th>Resident</th>
+                    <th>Student</th>
                     <th>Room</th>
-                    <th>Allotted Date</th>
+                    <th>Move-in Date</th>
                     <th>Vacated Date</th>
                     <th>Status</th>
                     <th class="text-end">Action</th>
@@ -61,7 +61,7 @@
                     <tr>
                         <td>
                             <div class="fw-medium">{{ item.resident.display_name }}</div>
-                            <div class="small text-muted"><code>{{ item.resident.username }}</code></div>
+                            <div class="small text-muted">@{{ item.resident.username }}</div>
                         </td>
                         <td>
                             <a href="{% url 'rooms:room_detail' item.room.pk %}" class="text-decoration-none">
@@ -91,8 +91,9 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted py-4">
-                            No allotments found for this filter.
+                        <td colspan="6" class="text-center py-5">
+                            <p class="text-muted mb-2">No room bookings yet for this filter.</p>
+                            <a href="{% url 'rooms:allotment_create' %}" class="btn btn-primary btn-sm">Give Room</a>
                         </td>
                     </tr>
                 {% endfor %}

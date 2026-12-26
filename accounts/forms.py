@@ -17,16 +17,26 @@ def _apply_bootstrap_classes(form):
             widget.attrs['class'] = f'{existing} form-control'.strip()
 
 
+def _split_full_name(full_name):
+    """Split a full name into (first_name, last_name) for Django's User table."""
+    parts = full_name.strip().split(None, 1)
+    if not parts:
+        return '', ''
+    if len(parts) == 1:
+        return parts[0], ''
+    return parts[0], parts[1]
+
+
 class LoginForm(AuthenticationForm):
     """Login form styled with Bootstrap 5."""
 
     username = forms.CharField(
         widget=forms.TextInput(
-            attrs={'placeholder': 'Enter username', 'autofocus': True}
+            attrs={'placeholder': 'Enter your username', 'autofocus': True}
         )
     )
     password = forms.CharField(
-        widget=forms.PasswordInput(attrs={'placeholder': 'Enter password'})
+        widget=forms.PasswordInput(attrs={'placeholder': 'Enter your password'})
     )
 
     def __init__(self, *args, **kwargs):
@@ -36,56 +46,113 @@ class LoginForm(AuthenticationForm):
 
 class CreateUserForm(UserCreationForm):
     """
-    Form used by Admin/Warden to create Resident, Security, or Admin accounts.
-    Residents cannot self-register.
+    Simple Add Person form for Admin/Warden.
+    Keeps only the essential fields: Full name, Username, Phone number,
+    Role, Password, and Confirm password.
+    Other database columns (email, guardian_phone) remain untouched in SQLite.
     """
 
-    first_name = forms.CharField(max_length=150, required=True)
-    last_name = forms.CharField(max_length=150, required=True)
-    email = forms.EmailField(required=False)
+    full_name = forms.CharField(
+        max_length=250,
+        required=True,
+        label='Full name',
+        help_text='Example: Ravi Kumar',
+        widget=forms.TextInput(attrs={'placeholder': 'Enter full name'}),
+    )
 
     class Meta:
         model = User
         fields = [
+            'full_name',
             'username',
-            'first_name',
-            'last_name',
-            'email',
-            'role',
             'phone',
-            'guardian_phone',
+            'role',
             'password1',
             'password2',
         ]
+        labels = {
+            'username': 'Username',
+            'phone': 'Phone number',
+            'role': 'Role',
+        }
         help_texts = {
-            'guardian_phone': 'Optional for staff; recommended for residents.',
+            'username': 'Used to log in. No spaces.',
+            'phone': '10-digit mobile number (optional).',
+            'role': 'Choose Student, Security, or Warden.',
+        }
+        widgets = {
+            'username': forms.TextInput(attrs={'placeholder': 'e.g. ravi2026'}),
+            'phone': forms.TextInput(attrs={'placeholder': 'e.g. 9876543210'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Default new accounts to Resident since that is the most common action.
+        # Keep password help text short and easy to read.
+        self.fields['password1'].label = 'Password'
+        self.fields['password1'].help_text = (
+            'At least 8 characters. Avoid common words or only numbers.'
+        )
+        self.fields['password1'].widget.attrs['placeholder'] = 'Create a password'
+
+        self.fields['password2'].label = 'Confirm password'
+        self.fields['password2'].help_text = 'Type the same password again.'
+        self.fields['password2'].widget.attrs['placeholder'] = 'Re-enter password'
+
         self.fields['role'].initial = User.Role.RESIDENT
         _apply_bootstrap_classes(self)
 
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
+        user.first_name = first_name
+        user.last_name = last_name
+        if commit:
+            user.save()
+        return user
+
 
 class EditUserForm(forms.ModelForm):
-    """Form used by Admin/Warden to update user profile details and role."""
+    """Simple form used by Admin/Warden to edit an existing person."""
 
-    first_name = forms.CharField(max_length=150, required=True)
-    last_name = forms.CharField(max_length=150, required=True)
+    full_name = forms.CharField(
+        max_length=250,
+        required=True,
+        label='Full name',
+        help_text='Example: Ravi Kumar',
+        widget=forms.TextInput(attrs={'placeholder': 'Enter full name'}),
+    )
 
     class Meta:
         model = User
         fields = [
-            'first_name',
-            'last_name',
-            'email',
-            'role',
+            'full_name',
             'phone',
-            'guardian_phone',
+            'role',
             'is_active',
         ]
+        labels = {
+            'phone': 'Phone number',
+            'is_active': 'Account is active (user can log in)',
+        }
+        help_texts = {
+            'phone': '10-digit mobile number (optional).',
+            'role': 'Choose Student, Security, or Warden.',
+        }
+        widgets = {
+            'phone': forms.TextInput(attrs={'placeholder': 'e.g. 9876543210'}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields['full_name'].initial = self.instance.get_full_name().strip()
         _apply_bootstrap_classes(self)
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
+        user.first_name = first_name
+        user.last_name = last_name
+        if commit:
+            user.save()
+        return user

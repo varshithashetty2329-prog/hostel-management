@@ -78,21 +78,43 @@ class AccountsModuleTests(TestCase):
         response = self.client.post(
             reverse('accounts:user_create'),
             {
+                'full_name': 'Meera Patel',
                 'username': 'resident2',
-                'first_name': 'Meera',
-                'last_name': 'Patel',
-                'email': 'meera@example.com',
-                'role': User.Role.RESIDENT,
                 'phone': '9123456789',
-                'guardian_phone': '9000000001',
+                'role': User.Role.RESIDENT,
                 'password1': 'SafePass@2026',
                 'password2': 'SafePass@2026',
             },
         )
         self.assertRedirects(response, reverse('accounts:user_list'))
         created = User.objects.get(username='resident2')
+        self.assertEqual(created.first_name, 'Meera')
+        self.assertEqual(created.last_name, 'Patel')
+        self.assertEqual(created.phone, '9123456789')
         self.assertEqual(created.role, User.Role.RESIDENT)
-        self.assertEqual(created.guardian_phone, '9000000001')
+
+    def test_add_person_form_has_only_essential_fields(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('accounts:user_create') + '?role=RESIDENT')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Add Student')
+        self.assertEqual(
+            list(response.context['form'].fields.keys()),
+            ['full_name', 'username', 'phone', 'role', 'password1', 'password2'],
+        )
+        self.assertNotContains(response, 'Optional details')
+        self.assertNotContains(response, 'Email address')
+        self.assertNotContains(response, 'guardian_phone')
+        self.assertEqual(response.context['form'].initial.get('role'), User.Role.RESIDENT)
+
+    def test_admin_dashboard_shows_residents_without_room(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('accounts:admin_dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['residents_without_room'], 1)
+        self.assertContains(response, 'Add Student')
+        self.assertContains(response, 'Add Room')
+        self.assertContains(response, 'Give Room')
 
     def test_admin_cannot_deactivate_self(self):
         self.client.force_login(self.admin)

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Hostel/PG Management System{% endblock %}</title>
+    <title>{% block title %}Hostel/PG Manager{% endblock %}</title>
     <!-- Offline Bootstrap 5 CSS stored in static/ -->
     <link rel="stylesheet" href="{% static 'vendor/bootstrap/css/bootstrap.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
@@ -31,18 +31,18 @@
                 {% if user.is_authenticated %}
                     <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                         <li class="nav-item">
-                            <a class="nav-link" href="{% url 'accounts:dashboard_redirect' %}">Dashboard</a>
+                            <a class="nav-link" href="{% url 'accounts:dashboard_redirect' %}">Home</a>
                         </li>
 
                         {% if user.is_admin_role %}
                             <li class="nav-item">
-                                <a class="nav-link" href="{% url 'accounts:user_list' %}">Users</a>
+                                <a class="nav-link" href="{% url 'accounts:user_list' %}">People</a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'rooms:room_list' %}">Rooms</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link" href="{% url 'rooms:allotment_list' %}">Allotments</a>
+                                <a class="nav-link" href="{% url 'rooms:allotment_list' %}">Room Bookings</a>
                             </li>
                         {% elif user.is_resident %}
                             <li class="nav-item">
@@ -60,13 +60,13 @@
                         <!-- Logout uses POST form to protect against CSRF -->
                         <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
+                            <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
                         </form>
                     </div>
                 {% else %}
                     <ul class="navbar-nav ms-auto">
                         <li class="nav-item">
-                            <a class="nav-link" href="{% url 'accounts:login' %}">Login</a>
+                            <a class="nav-link" href="{% url 'accounts:login' %}">Log in</a>
                         </li>
                     </ul>
                 {% endif %}
@@ -88,7 +88,7 @@
     </main>
 
     <footer class="bg-white border-top py-3 mt-auto text-center text-muted small no-print">
-        Hostel/PG Management System &middot; Django &amp; SQLite
+        Hostel/PG Manager &middot; Simple Django &amp; SQLite Project
     </footer>
 
     <!-- Offline Bootstrap 5 JS bundle stored in static/ -->

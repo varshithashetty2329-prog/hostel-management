@@ -20,6 +20,20 @@ class RoomForm(forms.ModelForm):
             'monthly_rent',
             'is_active',
         ]
+        labels = {
+            'room_number': 'Room number',
+            'room_type': 'Room type',
+            'capacity': 'Total beds',
+            'monthly_rent': 'Monthly rent (per bed)',
+            'is_active': 'Room is open for bookings',
+        }
+        help_texts = {
+            'room_number': 'Example: 101 or A-12',
+            'floor': 'Example: Ground, 1st Floor (optional)',
+            'capacity': 'Maximum students allowed in this room.',
+            'monthly_rent': 'Amount in INR charged each month.',
+            'is_active': 'Uncheck if the room is under repair or closed.',
+        }
         widgets = {
             'room_number': forms.TextInput(attrs={'placeholder': 'e.g. 101'}),
             'floor': forms.TextInput(attrs={'placeholder': 'e.g. 1st Floor'}),
@@ -31,7 +45,7 @@ class RoomForm(forms.ModelForm):
 
 
 class RoomChoiceField(forms.ModelChoiceField):
-    """Shows live occupancy and a [FULL] marker next to each room option."""
+    """Shows live occupancy and a FULL label next to each room option."""
 
     def label_from_instance(self, obj):
         occupied = obj.occupied_count
@@ -42,21 +56,38 @@ class RoomChoiceField(forms.ModelChoiceField):
         )
 
 
+class ResidentChoiceField(forms.ModelChoiceField):
+    """Shows residents by full name with their username."""
+
+    def label_from_instance(self, obj):
+        return obj.label_with_username
+
+
 class AllotmentForm(forms.ModelForm):
     """
     Form used by Admin/Warden to allot a resident to a room.
-    Full rooms stay visible with a [FULL] label so the server-side blocking rule
+    Full rooms stay visible with a FULL label so the server-side blocking rule
     is easy to understand and demonstrate during testing/viva.
     """
 
     room = RoomChoiceField(
         queryset=Room.objects.none(),
-        empty_label='Select a room',
+        empty_label='Choose a room',
+        help_text='Rooms marked FULL cannot be booked.',
+    )
+    resident = ResidentChoiceField(
+        queryset=User.objects.none(),
+        label='Student',
+        empty_label='Choose a student',
+        help_text='Only active students without a room are listed.',
     )
 
     class Meta:
         model = Allotment
         fields = ['room', 'resident', 'allotted_date']
+        labels = {
+            'allotted_date': 'Move-in date',
+        }
         widgets = {
             'allotted_date': forms.DateInput(attrs={'type': 'date'}),
         }
@@ -79,6 +110,5 @@ class AllotmentForm(forms.ModelForm):
             role=User.Role.RESIDENT,
             is_active=True,
         ).exclude(pk__in=busy_resident_ids).order_by('first_name', 'username')
-        self.fields['resident'].empty_label = 'Select a resident'
 
         _apply_bootstrap_classes(self)
