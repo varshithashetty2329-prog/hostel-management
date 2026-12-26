@@ -1,5 +1,6 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth import authenticate
+from django.contrib.auth.forms import UserCreationForm
 
 from .models import User
 
@@ -27,26 +28,142 @@ def _split_full_name(full_name):
     return parts[0], parts[1]
 
 
-class LoginForm(AuthenticationForm):
-    """Login form styled with Bootstrap 5."""
+class RoleLoginMixin:
+    """Shared validation checking that an authenticated user matches the login page."""
 
-    username = forms.CharField(
-        widget=forms.TextInput(
-            attrs={'placeholder': 'Enter your username', 'autofocus': True}
+    expected_role = None
+
+    def _wrong_role_message(self, user):
+        login_label_map = {
+            User.Role.RESIDENT: 'Student Login',
+            User.Role.ADMIN: 'Warden Login',
+            User.Role.SECURITY: 'Security Login',
+        }
+        correct_page = login_label_map.get(user.role, 'the correct login page')
+        return (
+            f'This is a {user.get_role_display()} account. '
+            f'Please go back and use {correct_page}.'
         )
+
+    def get_user(self):
+        return getattr(self, 'user_cache', None)
+
+
+class StudentLoginForm(RoleLoginMixin, forms.Form):
+    """Student login using Mobile number and password via Django authenticate()."""
+
+    expected_role = User.Role.RESIDENT
+
+    phone = forms.CharField(
+        max_length=15,
+        label='Mobile number',
+        widget=forms.TextInput(
+            attrs={
+                'placeholder': 'Enter your mobile number',
+                'autofocus': True,
+                'inputmode': 'tel',
+            }
+        ),
     )
     password = forms.CharField(
-        widget=forms.PasswordInput(attrs={'placeholder': 'Enter your password'})
+        label='Password',
+        widget=forms.PasswordInput(attrs={'placeholder': 'Enter your password'}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, request=None, *args, **kwargs):
+        self.request = request
+        self.user_cache = None
         super().__init__(*args, **kwargs)
         _apply_bootstrap_classes(self)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        phone = (cleaned_data.get('phone') or '').strip()
+        password = cleaned_data.get('password')
+
+        if not phone or not password:
+            return cleaned_data
+
+        # Look up matching accounts by phone number and verify via Django authenticate().
+        # Check Student accounts first so role matching is unambiguous.
+        candidates = list(
+            User.objects.filter(phone=phone).order_by('id')
+        )
+        candidates.sort(key=lambda u: 0 if u.role == self.expected_role else 1)
+
+        matched_user = None
+        for candidate in candidates:
+            authed = authenticate(
+                self.request,
+                username=candidate.username,
+                password=password,
+            )
+            if authed is not None:
+                matched_user = authed
+                break
+
+        if matched_user is None:
+            raise forms.ValidationError(
+                'Invalid mobile number or password. Please try again.'
+            )
+
+        if matched_user.role != self.expected_role:
+            raise forms.ValidationError(self._wrong_role_message(matched_user))
+
+        self.user_cache = matched_user
+        return cleaned_data
+
+
+class StaffLoginForm(RoleLoginMixin, forms.Form):
+    """Warden and Security login using username and password via Django authenticate()."""
+
+    username = forms.CharField(
+        max_length=150,
+        label='Username',
+        widget=forms.TextInput(
+            attrs={'placeholder': 'Enter your username', 'autofocus': True}
+        ),
+    )
+    password = forms.CharField(
+        label='Password',
+        widget=forms.PasswordInput(attrs={'placeholder': 'Enter your password'}),
+    )
+
+    def __init__(self, request=None, expected_role=None, *args, **kwargs):
+        self.request = request
+        self.expected_role = expected_role
+        self.user_cache = None
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        username = (cleaned_data.get('username') or '').strip()
+        password = cleaned_data.get('password')
+
+        if not username or not password:
+            return cleaned_data
+
+        matched_user = authenticate(
+            self.request,
+            username=username,
+            password=password,
+        )
+        if matched_user is None:
+            raise forms.ValidationError(
+                'Invalid username or password. Please try again.'
+            )
+
+        if self.expected_role and matched_user.role != self.expected_role:
+            raise forms.ValidationError(self._wrong_role_message(matched_user))
+
+        self.user_cache = matched_user
+        return cleaned_data
 
 
 class CreateUserForm(UserCreationForm):
     """
-    Simple Add Person form for Admin/Warden.
+    Simple Add Person form for Warden.
     Keeps only the essential fields: Full name, Username, Phone number,
     Role, Password, and Confirm password.
     Other database columns (email, guardian_phone) remain untouched in SQLite.
@@ -76,8 +193,8 @@ class CreateUserForm(UserCreationForm):
             'role': 'Role',
         }
         help_texts = {
-            'username': 'Used to log in. No spaces.',
-            'phone': '10-digit mobile number (optional).',
+            'username': 'Used by Warden/Security to log in. No spaces.',
+            'phone': 'Students use this mobile number to log in.',
             'role': 'Choose Student, Security, or Warden.',
         }
         widgets = {
@@ -87,7 +204,6 @@ class CreateUserForm(UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Keep password help text short and easy to read.
         self.fields['password1'].label = 'Password'
         self.fields['password1'].help_text = (
             'At least 8 characters. Avoid common words or only numbers.'
@@ -101,18 +217,38 @@ class CreateUserForm(UserCreationForm):
         self.fields['role'].initial = User.Role.RESIDENT
         _apply_bootstrap_classes(self)
 
+    def clean(self):
+        cleaned_data = super().clean()
+        role = cleaned_data.get('role')
+        phone = (cleaned_data.get('phone') or '').strip()
+        cleaned_data['phone'] = phone
+
+        if role == User.Role.RESIDENT:
+            if not phone:
+                self.add_error(
+                    'phone',
+                    'Mobile number is required for Student accounts so they can log in.',
+                )
+            elif User.objects.filter(role=User.Role.RESIDENT, phone=phone).exists():
+                self.add_error(
+                    'phone',
+                    'Another student already uses this mobile number.',
+                )
+        return cleaned_data
+
     def save(self, commit=True):
         user = super().save(commit=False)
         first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
         user.first_name = first_name
         user.last_name = last_name
+        user.phone = (self.cleaned_data.get('phone') or '').strip()
         if commit:
             user.save()
         return user
 
 
 class EditUserForm(forms.ModelForm):
-    """Simple form used by Admin/Warden to edit an existing person."""
+    """Simple form used by Warden to edit an existing person."""
 
     full_name = forms.CharField(
         max_length=250,
@@ -135,7 +271,7 @@ class EditUserForm(forms.ModelForm):
             'is_active': 'Account is active (user can log in)',
         }
         help_texts = {
-            'phone': '10-digit mobile number (optional).',
+            'phone': 'Students use this mobile number to log in.',
             'role': 'Choose Student, Security, or Warden.',
         }
         widgets = {
@@ -148,11 +284,35 @@ class EditUserForm(forms.ModelForm):
             self.fields['full_name'].initial = self.instance.get_full_name().strip()
         _apply_bootstrap_classes(self)
 
+    def clean(self):
+        cleaned_data = super().clean()
+        role = cleaned_data.get('role')
+        phone = (cleaned_data.get('phone') or '').strip()
+        cleaned_data['phone'] = phone
+
+        if role == User.Role.RESIDENT:
+            if not phone:
+                self.add_error(
+                    'phone',
+                    'Mobile number is required for Student accounts so they can log in.',
+                )
+            elif (
+                User.objects.filter(role=User.Role.RESIDENT, phone=phone)
+                .exclude(pk=self.instance.pk)
+                .exists()
+            ):
+                self.add_error(
+                    'phone',
+                    'Another student already uses this mobile number.',
+                )
+        return cleaned_data
+
     def save(self, commit=True):
         user = super().save(commit=False)
         first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
         user.first_name = first_name
         user.last_name = last_name
+        user.phone = (self.cleaned_data.get('phone') or '').strip()
         if commit:
             user.save()
         return user

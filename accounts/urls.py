@@ -5,8 +5,12 @@ from . import views
 app_name = 'accounts'
 
 urlpatterns = [
-    path('', views.home_redirect, name='home'),
-    path('login/', views.login_view, name='login'),
+    path('', views.home_view, name='home'),
+    # Kept so Django's LOGIN_URL shows the three-button login chooser page.
+    path('login/', views.home_view, name='login'),
+    path('login/student/', views.student_login_view, name='student_login'),
+    path('login/warden/', views.warden_login_view, name='warden_login'),
+    path('login/security/', views.security_login_view, name='security_login'),
     path('logout/', views.logout_view, name='logout'),
     path('dashboard/', views.dashboard_redirect, name='dashboard_redirect'),
     path('dashboard/admin/', views.admin_dashboard, name='admin_dashboard'),

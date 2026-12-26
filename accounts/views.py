@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from rooms.models import Allotment, Room
 
 from .decorators import role_required
-from .forms import CreateUserForm, EditUserForm, LoginForm
+from .forms import CreateUserForm, EditUserForm, StaffLoginForm, StudentLoginForm
 from .models import User
 
 
@@ -22,26 +22,93 @@ def get_dashboard_url_name(user):
     return role_map.get(user.role, 'accounts:login')
 
 
-def home_redirect(request):
-    """Root URL redirects logged-in users to their dashboard, else to login."""
+def home_view(request):
+    """Front page showing three large buttons: Student, Warden, and Security Login."""
     if request.user.is_authenticated:
         return redirect(get_dashboard_url_name(request.user))
-    return redirect('accounts:login')
+    return render(request, 'accounts/login_choice.html')
 
 
-def login_view(request):
-    """Single login page that routes each user to their role-specific dashboard."""
+def student_login_view(request):
+    """Student Login page using mobile number + password."""
     if request.user.is_authenticated:
         return redirect(get_dashboard_url_name(request.user))
 
-    form = LoginForm(request, data=request.POST or None)
+    form = StudentLoginForm(request, data=request.POST or None)
     if request.method == 'POST' and form.is_valid():
         user = form.get_user()
         login(request, user)
         messages.success(request, f'Welcome back, {user.display_name}!')
         return redirect(get_dashboard_url_name(user))
 
-    return render(request, 'accounts/login.html', {'form': form})
+    return render(
+        request,
+        'accounts/login.html',
+        {
+            'form': form,
+            'login_title': 'Student Login',
+            'login_subtitle': 'Sign in using your registered mobile number and password.',
+            'button_class': 'btn-primary',
+            'badge_class': 'bg-primary',
+            'role_label': 'Student',
+        },
+    )
+
+
+def _staff_login_view(request, expected_role, title, subtitle, button_class, badge_class, role_label):
+    """Shared handler for Warden Login and Security Login pages."""
+    if request.user.is_authenticated:
+        return redirect(get_dashboard_url_name(request.user))
+
+    form = StaffLoginForm(
+        request,
+        expected_role=expected_role,
+        data=request.POST or None,
+    )
+    if request.method == 'POST' and form.is_valid():
+        user = form.get_user()
+        login(request, user)
+        messages.success(request, f'Welcome back, {user.display_name}!')
+        return redirect(get_dashboard_url_name(user))
+
+    return render(
+        request,
+        'accounts/login.html',
+        {
+            'form': form,
+            'login_title': title,
+            'login_subtitle': subtitle,
+            'button_class': button_class,
+            'badge_class': badge_class,
+            'role_label': role_label,
+        },
+    )
+
+
+def warden_login_view(request):
+    """Warden Login page using username + password."""
+    return _staff_login_view(
+        request,
+        expected_role=User.Role.ADMIN,
+        title='Warden Login',
+        subtitle='Sign in with your warden username and password.',
+        button_class='btn-dark',
+        badge_class='bg-dark',
+        role_label='Warden',
+    )
+
+
+def security_login_view(request):
+    """Security Login page using username + password."""
+    return _staff_login_view(
+        request,
+        expected_role=User.Role.SECURITY,
+        title='Security Login',
+        subtitle='Sign in with your security username and password.',
+        button_class='btn-success',
+        badge_class='bg-success',
+        role_label='Security',
+    )
 
 
 @require_POST
@@ -49,7 +116,7 @@ def logout_view(request):
     """Log out using POST only (prevents accidental/CSRF logout via GET links)."""
     logout(request)
     messages.info(request, 'You have been logged out.')
-    return redirect('accounts:login')
+    return redirect('accounts:home')
 
 
 @login_required
