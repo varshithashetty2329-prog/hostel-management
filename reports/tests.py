@@ -120,13 +120,15 @@ class ReportsModuleTests(TestCase):
         )
 
         # Visitors (one checked out, one still inside)
+        now = timezone.now()
         VisitorLog.objects.create(
             resident=self.s1,
             logged_by=self.security,
             visitor_name='Anil Kumar',
             visitor_phone='9000011111',
             purpose='Parent visit',
-            check_out_time=timezone.now(),
+            check_in_time=now - timedelta(minutes=30),
+            check_out_time=now,
         )
         VisitorLog.objects.create(
             resident=self.s2,
