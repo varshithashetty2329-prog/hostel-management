@@ -10,6 +10,176 @@
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
 </head>
 <body>
+{% if user.is_authenticated and user.is_admin_role %}
+    {% with app=request.resolver_match.app_name view=request.resolver_match.url_name %}
+    <div class="warden-shell">
+        <!-- Warden Left Sidebar (collapses into menu drawer on small screens) -->
+        <aside
+            class="warden-sidebar offcanvas-lg offcanvas-start no-print"
+            tabindex="-1"
+            id="wardenSidebar"
+            aria-labelledby="wardenSidebarLabel"
+        >
+            <div class="d-flex align-items-center justify-content-between d-lg-block">
+                <a href="{% url 'accounts:admin_dashboard' %}" class="sidebar-brand flex-grow-1" id="wardenSidebarLabel">
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="width:20px;height:20px;">
+                        <path d="M8.707 1.5a1 1 0 0 0-1.414 0L.646 8.146a.5.5 0 0 0 .708.708L2 8.207V13.5A1.5 1.5 0 0 0 3.5 15h9a1.5 1.5 0 0 0 1.5-1.5V8.207l.646.647a.5.5 0 0 0 .708-.708L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293z"/>
+                    </svg>
+                    <span>Hostel/PG Manager</span>
+                </a>
+                <button
+                    type="button"
+                    class="btn-close me-3 d-lg-none"
+                    data-bs-dismiss="offcanvas"
+                    data-bs-target="#wardenSidebar"
+                    aria-label="Close"
+                ></button>
+            </div>
+
+            <nav class="py-2" aria-label="Warden Navigation">
+                <!-- Home -->
+                <a
+                    href="{% url 'accounts:admin_dashboard' %}"
+                    class="sidebar-link mt-1 {% if app == 'accounts' and view == 'admin_dashboard' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4.5a.5.5 0 0 0 .5-.5v-4h2v4a.5.5 0 0 0 .5.5H14a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293z"/>
+                    </svg>
+                    <span>Home</span>
+                </a>
+
+                <!-- People -->
+                <div class="sidebar-group-label">People</div>
+                <a
+                    href="{% url 'accounts:user_list' %}"
+                    class="sidebar-link {% if app == 'accounts' and view != 'admin_dashboard' and view != 'pending_requests' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1zM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5"/>
+                    </svg>
+                    <span>People</span>
+                </a>
+                <a
+                    href="{% url 'accounts:pending_requests' %}"
+                    class="sidebar-link justify-content-between {% if app == 'accounts' and view == 'pending_requests' %}active{% endif %}"
+                >
+                    <span class="d-flex align-items-center gap-2">
+                        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                            <path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/>
+                            <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/>
+                        </svg>
+                        <span>Pending Requests</span>
+                    </span>
+                    {% if pending_requests_count > 0 %}
+                        <span class="badge rounded-pill {% if app == 'accounts' and view == 'pending_requests' %}bg-light text-primary{% else %}bg-danger{% endif %}">
+                            {{ pending_requests_count }}
+                        </span>
+                    {% endif %}
+                </a>
+
+                <!-- Rooms -->
+                <div class="sidebar-group-label">Rooms</div>
+                <a
+                    href="{% url 'rooms:room_list' %}"
+                    class="sidebar-link {% if app == 'rooms' and view != 'allotment_list' and view != 'allotment_create' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M3 2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v13h1.5a.5.5 0 0 1 0 1h-13a.5.5 0 0 1 0-1H3zm1 0v13h8V2zm5 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0"/>
+                    </svg>
+                    <span>Rooms</span>
+                </a>
+                <a
+                    href="{% url 'rooms:allotment_list' %}"
+                    class="sidebar-link {% if app == 'rooms' and view == 'allotment_list' or app == 'rooms' and view == 'allotment_create' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M0 8a4 4 0 0 1 7.465-2H14a.5.5 0 0 1 .354.146l1.5 1.5a.5.5 0 0 1 0 .708l-1.5 1.5a.5.5 0 0 1-.708 0L13 9.207l-.646.647a.5.5 0 0 1-.708 0L11 9.207l-.646.647a.5.5 0 0 1-.708 0L9 9.207l-.646.647A.5.5 0 0 1 8 10h-.535A4 4 0 0 1 0 8m4-3a3 3 0 1 0 2.712 4.285A.5.5 0 0 1 7.163 9h.63l.853-.854a.5.5 0 0 1 .708 0l.646.647.646-.647a.5.5 0 0 1 .708 0l.646.647.646-.647a.5.5 0 0 1 .708 0l.646.647.793-.793-1-1h-6.63a.5.5 0 0 1-.451-.285A3 3 0 0 0 4 5"/>
+                        <path d="M4 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/>
+                    </svg>
+                    <span>Room Bookings</span>
+                </a>
+
+                <!-- Daily Work -->
+                <div class="sidebar-group-label">Daily Work</div>
+                <a
+                    href="{% url 'fees:fee_list' %}"
+                    class="sidebar-link {% if app == 'fees' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M4 3.06h2.726c1.22 0 2.12.575 2.325 1.724H4v1.051h5.051C8.855 7.001 8 7.558 6.788 7.558H4v1.317L8.437 14h2.11L6.095 8.884h.855c2.316-.018 3.465-1.476 3.688-3.049H12V4.784h-1.345c-.08-.778-.357-1.335-.793-1.732H12V2H4z"/>
+                    </svg>
+                    <span>Fees</span>
+                </a>
+                <a
+                    href="{% url 'complaints:complaint_list' %}"
+                    class="sidebar-link {% if app == 'complaints' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M2 1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h9.586a2 2 0 0 1 1.414.586l2 2V2a1 1 0 0 0-1-1zm12-1a2 2 0 0 1 2 2v12.793a.5.5 0 0 1-.854.353l-2.853-2.853a1 1 0 0 0-.707-.293H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z"/>
+                        <path d="M7.002 11a1 1 0 1 1 2 0 1 1 0 0 1-2 0M7.1 4.995a.905.905 0 1 1 1.8 0l-.35 3.507a.552.552 0 0 1-1.1 0z"/>
+                    </svg>
+                    <span>Complaints</span>
+                </a>
+                <a
+                    href="{% url 'visitors:visitor_list' %}"
+                    class="sidebar-link {% if app == 'visitors' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 1-1 0v-3A1.5 1.5 0 0 1 1.5 0h3a.5.5 0 0 1 0 1zM11 .5a.5.5 0 0 1 .5-.5h3A1.5 1.5 0 0 1 16 1.5v3a.5.5 0 0 1-1 0v-3a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 1-.5-.5M.5 11a.5.5 0 0 1 .5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 1 0 1h-3A1.5 1.5 0 0 1 0 14.5v-3a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a.5.5 0 0 1 0-1h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 1 .5-.5"/>
+                        <path d="M3 14s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1zm8-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/>
+                    </svg>
+                    <span>Visitors</span>
+                </a>
+
+                <!-- Reports -->
+                <div class="sidebar-group-label">Summary</div>
+                <a
+                    href="{% url 'reports:summary' %}"
+                    class="sidebar-link {% if app == 'reports' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M4 11H2v3h2zm5-4H7v7h2zm5-5v12h-2V2zm-2-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm-5 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/>
+                    </svg>
+                    <span>Reports</span>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Main Column -->
+        <div class="warden-content-area">
+            <header class="warden-topbar px-3 px-lg-4 d-flex align-items-center justify-content-between no-print">
+                <div class="d-flex align-items-center gap-2">
+                    <button
+                        class="btn btn-outline-secondary btn-sm d-lg-none"
+                        type="button"
+                        data-bs-toggle="offcanvas"
+                        data-bs-target="#wardenSidebar"
+                        aria-controls="wardenSidebar"
+                        aria-label="Open menu"
+                    >
+                        <svg viewBox="0 0 16 16" fill="currentColor" style="width:20px;height:20px;" aria-hidden="true">
+                            <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"/>
+                        </svg>
+                    </button>
+                    <span class="fw-semibold text-dark d-lg-none">Hostel/PG Manager</span>
+                </div>
+
+                <div class="d-flex align-items-center gap-3 ms-auto">
+                    <span class="text-dark small text-nowrap">
+                        <span class="fw-medium">{{ user.display_name }}</span>
+                        <span class="badge bg-primary-subtle text-primary ms-1">{{ user.get_role_display }}</span>
+                    </span>
+                    <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Log out</button>
+                    </form>
+                </div>
+            </header>
+
+            <main class="container-fluid px-3 px-lg-4 py-4">
+    {% endwith %}
+{% else %}
+    <!-- Clean top navbar for Student, Security, and Login/Sign Up pages -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm no-print">
         <div class="container">
             <a class="navbar-brand fw-semibold" href="{% url 'accounts:home' %}">
@@ -34,37 +204,7 @@
                             <a class="nav-link" href="{% url 'accounts:dashboard_redirect' %}">Home</a>
                         </li>
 
-                        {% if user.is_admin_role %}
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'accounts:user_list' %}">People</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'accounts:pending_requests' %}">
-                                    Pending Requests
-                                    {% if pending_requests_count > 0 %}
-                                        <span class="badge rounded-pill bg-danger ms-1">{{ pending_requests_count }}</span>
-                                    {% endif %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'rooms:room_list' %}">Rooms</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'rooms:allotment_list' %}">Room Bookings</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'fees:fee_list' %}">Fees</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'complaints:complaint_list' %}">Complaints</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'visitors:visitor_list' %}">Visitors</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="{% url 'reports:summary' %}">Reports</a>
-                            </li>
-                        {% elif user.is_resident %}
+                        {% if user.is_resident %}
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'rooms:my_room' %}">My Room</a>
                             </li>
@@ -88,15 +228,14 @@
                     </ul>
 
                     <div class="d-flex align-items-center gap-3">
-                        <span class="text-white small">
+                        <span class="text-white small text-nowrap">
                             {{ user.display_name }}
                             <span class="badge bg-light text-primary ms-1">{{ user.get_role_display }}</span>
                         </span>
 
-                        <!-- Logout uses POST form to protect against CSRF -->
                         <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>
+                            <button type="submit" class="btn btn-outline-light btn-sm text-nowrap">Log out</button>
                         </form>
                     </div>
                 {% else %}
@@ -111,6 +250,8 @@
     </nav>
 
     <main class="container py-4">
+{% endif %}
+
         {% if messages %}
             {% for message in messages %}
                 <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show no-print" role="alert">
@@ -127,8 +268,13 @@
         Hostel/PG Manager &middot; Simple Django &amp; SQLite Project
     </footer>
 
-    <!-- Offline Bootstrap 5 JS bundle stored in static/ -->
-    <script src="{% static 'vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
-    {% block extra_js %}{% endblock %}
+{% if user.is_authenticated and user.is_admin_role %}
+        </div>
+    </div>
+{% endif %}
+
+<!-- Offline Bootstrap 5 JS bundle stored in static/ -->
+<script src="{% static 'vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+{% block extra_js %}{% endblock %}
 </body>
 </html>

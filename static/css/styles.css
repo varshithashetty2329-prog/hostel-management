@@ -45,12 +45,115 @@ main {
     font-weight: 600;
 }
 
-/* Hide navigation and buttons when printing receipts or reports */
+/* Warden Left Sidebar Layout */
+.warden-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.warden-sidebar {
+    width: 260px;
+    min-width: 260px;
+    background-color: #ffffff;
+    border-right: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+@media (min-width: 992px) {
+    .warden-sidebar {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+    }
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 1rem 1.25rem;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: #0d6efd;
+    text-decoration: none;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.sidebar-group-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #64748b;
+    padding: 0.95rem 1.1rem 0.35rem;
+    white-space: nowrap;
+}
+
+.sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.58rem 0.9rem;
+    margin: 0.12rem 0.65rem;
+    border-radius: 0.55rem;
+    color: #334155;
+    text-decoration: none;
+    font-size: 0.94rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sidebar-link svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.sidebar-link:hover {
+    background-color: #e9f1ff;
+    color: #0d6efd;
+}
+
+.sidebar-link.active {
+    background-color: #0d6efd;
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(13, 110, 253, 0.25);
+}
+
+.sidebar-link.active:hover {
+    background-color: #0b5ed7;
+    color: #ffffff;
+}
+
+.warden-content-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.warden-topbar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    min-height: 60px;
+}
+
+/* Hide navigation, sidebar, and buttons when printing receipts or reports */
 @media print {
     .no-print,
     .navbar,
+    .warden-sidebar,
+    .warden-topbar,
     footer {
         display: none !important;
+    }
+
+    .warden-shell {
+        display: block;
     }
 
     body {

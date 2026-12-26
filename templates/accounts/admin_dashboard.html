@@ -83,106 +83,53 @@
     </div>
 </div>
 
-<div class="row g-4">
-    <!-- Recently Added Accounts -->
-    <div class="col-lg-8">
-        <div class="card content-card">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h2 class="h6 fw-bold mb-0">Recently Added People</h2>
-                <a href="{% url 'accounts:user_list' %}" class="small text-decoration-none">See all people</a>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Name &amp; Username</th>
-                            <th>Role</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for account in recent_users %}
-                            <tr>
-                                <td>
-                                    <span class="fw-medium">{{ account.display_name }}</span>
-                                    <span class="text-muted small">(@{{ account.username }})</span>
-                                </td>
-                                <td>
-                                    <span class="badge bg-secondary-subtle text-dark">
-                                        {{ account.get_role_display }}
-                                    </span>
-                                </td>
-                                <td>
-                                    {% if account.is_active %}
-                                        <span class="badge bg-success">Active</span>
-                                    {% else %}
-                                        <span class="badge bg-danger">Inactive</span>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="3" class="text-center text-muted py-4">
-                                    No people yet.
-                                    <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-sm btn-primary ms-2">Add Student</a>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+<!-- Recently Added People (Full Width) -->
+<div class="card content-card">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold mb-0">Recently Added People</h2>
+        <a href="{% url 'accounts:user_list' %}" class="small text-decoration-none">See all people</a>
     </div>
-
-    <!-- Module Checklist -->
-    <div class="col-lg-4">
-        <div class="card content-card">
-            <div class="card-header bg-white py-3">
-                <h2 class="h6 fw-bold mb-0">Features</h2>
-            </div>
-            <ul class="list-group list-group-flush small">
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    1. Login &amp; Dashboards
-                    <span class="badge bg-success">Ready</span>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    2. Rooms &amp; Room Bookings
-                    <span class="badge bg-success">Ready</span>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{% url 'fees:fee_list' %}" class="text-decoration-none text-dark">3. Fees &amp; Receipts</a>
-                    {% if overdue_fees_count > 0 %}
-                        <span class="badge bg-danger">{{ overdue_fees_count }} overdue</span>
-                    {% elif pending_fees_count > 0 %}
-                        <span class="badge bg-warning text-dark">{{ pending_fees_count }} pending</span>
-                    {% else %}
-                        <span class="badge bg-success">Ready</span>
-                    {% endif %}
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{% url 'complaints:complaint_list' %}" class="text-decoration-none text-dark">4. Complaints</a>
-                    {% if open_complaints_count > 0 %}
-                        <span class="badge bg-danger">{{ open_complaints_count }} open</span>
-                    {% elif in_progress_complaints_count > 0 %}
-                        <span class="badge bg-warning text-dark">{{ in_progress_complaints_count }} in progress</span>
-                    {% else %}
-                        <span class="badge bg-success">Ready</span>
-                    {% endif %}
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{% url 'visitors:visitor_list' %}" class="text-decoration-none text-dark">5. Visitor Log</a>
-                    {% if inside_visitors_count > 0 %}
-                        <span class="badge bg-warning text-dark">{{ inside_visitors_count }} inside</span>
-                    {% else %}
-                        <span class="badge bg-success">Ready</span>
-                    {% endif %}
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{% url 'reports:summary' %}" class="text-decoration-none text-dark">6. Reports</a>
-                    <span class="badge bg-success">Ready</span>
-                </li>
-            </ul>
-        </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Name &amp; Username</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for account in recent_users %}
+                    <tr>
+                        <td>
+                            <span class="fw-medium">{{ account.display_name }}</span>
+                            <span class="text-muted small">(@{{ account.username }})</span>
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary-subtle text-dark">
+                                {{ account.get_role_display }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if account.approval_status == 'REJECTED' %}
+                                <span class="badge bg-secondary">Rejected</span>
+                            {% elif account.is_active %}
+                                <span class="badge bg-success">Active</span>
+                            {% else %}
+                                <span class="badge bg-danger">Inactive</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4">
+                            No people yet.
+                            <a href="{% url 'accounts:student_create' %}" class="btn btn-sm btn-primary ms-2">Add Student</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
 {% endblock %}
