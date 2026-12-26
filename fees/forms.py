@@ -104,6 +104,7 @@ class SingleFeeForm(forms.Form):
                 is_active=True,
                 resident__is_active=True,
                 resident__role='RESIDENT',
+                resident__approval_status='APPROVED',
             )
             .select_related('resident', 'room')
             .order_by('resident__first_name', 'resident__username')

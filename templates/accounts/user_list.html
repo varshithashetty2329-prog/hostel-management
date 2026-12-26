@@ -36,7 +36,7 @@
             </div>
             <div class="col-md-4">
                 <label for="roleSelect" class="form-label small text-muted mb-1">Role</label>
-                <select id="roleSelect" name="role" class="form-select">
+                <select id="roleSelect" name="role" class="form-select" onchange="this.form.submit()">
                     <option value="">All Roles</option>
                     {% for value, label in role_choices %}
                         <option value="{{ value }}" {% if role_filter == value %}selected{% endif %}>
@@ -111,7 +111,7 @@
                                         <button type="submit" class="btn btn-sm btn-outline-warning text-dark">Reset Password</button>
                                     </form>
                                 {% endif %}
-                                {% if account != user %}
+                                {% if account != user and account.approval_status == 'APPROVED' %}
                                     <form method="post" action="{% url 'accounts:user_toggle_active' account.pk %}" class="m-0">
                                         {% csrf_token %}
                                         {% if account.is_active %}

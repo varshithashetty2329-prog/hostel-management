@@ -278,3 +278,145 @@ class FeesModuleTests(TestCase):
 
         overdue = self.client.get(reverse('fees:fee_list') + '?status=overdue')
         self.assertEqual(len(overdue.context['fees']), 1)
+
+        # Verify Paid and Pending tabs and columns are rendered with totals.
+        tabs_page = self.client.get(reverse('fees:fee_list'))
+        self.assertContains(tabs_page, 'Pending')
+        self.assertContains(tabs_page, 'Paid')
+        self.assertContains(tabs_page, 'Payment Date')
+        self.assertContains(tabs_page, 'Due Date')
+        self.assertContains(tabs_page, 'Total Pending')
+        self.assertContains(tabs_page, 'Total Paid')
+        self.assertContains(tabs_page, 'Overdue')
+        self.assertEqual(len(tabs_page.context['paid_fees']), 1)
+        self.assertEqual(len(tabs_page.context['pending_fees']), 2)
+
+    def test_full_student_flow_signup_approve_login_room_fee_pay_tabs(self):
+        # 1. New student signs up.
+        signup_resp = self.client.post(
+            reverse('accounts:login'),
+            {
+                'action': 'signup',
+                'role': User.Role.RESIDENT,
+                'full_name': 'Ananya Verma',
+                'phone': '9444400001',
+                'parent_name': 'Rajesh Verma',
+                'password1': 'Ananya@2026',
+                'password2': 'Ananya@2026',
+            },
+            follow=True,
+        )
+        self.assertRedirects(signup_resp, reverse('accounts:login'))
+        student = User.objects.get(phone='9444400001')
+        self.assertEqual(student.approval_status, User.ApprovalStatus.PENDING)
+        self.assertFalse(student.is_active)
+
+        # 2. Cannot log in while pending (shows clear waiting message).
+        blocked = self.client.post(
+            reverse('accounts:login'),
+            {
+                'action': 'login',
+                'role': User.Role.RESIDENT,
+                'identifier': '9444400001',
+                'password': 'Ananya@2026',
+            },
+        )
+        self.assertContains(blocked, 'waiting for Warden approval')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        # 3. Warden sees student ONLY in Pending Requests (not yet in Give Room / Visitors).
+        self.client.force_login(self.warden)
+        self.assertContains(self.client.get(reverse('accounts:pending_requests')), 'Ananya Verma')
+        self.assertNotContains(self.client.get(reverse('rooms:allotment_create')), 'Ananya Verma')
+        self.client.force_login(self.security)
+        self.assertNotContains(self.client.get(reverse('visitors:create')), 'Ananya Verma')
+
+        # 4. Warden approves student -> appears in People, Give Room, and Visitors dropdowns.
+        self.client.force_login(self.warden)
+        self.client.post(reverse('accounts:approve_request', args=[student.pk]))
+        student.refresh_from_db()
+        self.assertEqual(student.approval_status, User.ApprovalStatus.APPROVED)
+        self.assertTrue(student.is_active)
+        self.assertFalse(student.is_staff)
+        self.assertFalse(student.is_superuser)
+
+        self.assertContains(self.client.get(reverse('accounts:user_list')), 'Ananya Verma')
+        self.assertContains(self.client.get(reverse('rooms:allotment_create')), 'Ananya Verma')
+        self.client.force_login(self.security)
+        self.assertContains(self.client.get(reverse('visitors:create')), 'Ananya Verma')
+
+        # 5. Student tests wrong password message, then logs in with correct password.
+        self.client.logout()
+        wrong_pw = self.client.post(
+            reverse('accounts:login'),
+            {
+                'action': 'login',
+                'role': User.Role.RESIDENT,
+                'identifier': '9444400001',
+                'password': 'WrongPassword99',
+            },
+        )
+        self.assertContains(wrong_pw, 'Wrong password')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        ok_login = self.client.post(
+            reverse('accounts:login'),
+            {
+                'action': 'login',
+                'role': User.Role.RESIDENT,
+                'identifier': '9444400001',
+                'password': 'Ananya@2026',
+            },
+        )
+        self.assertRedirects(ok_login, reverse('accounts:resident_dashboard'))
+
+        # 6. Warden gives a room to the new student.
+        room2 = Room.objects.create(
+            room_number='202',
+            room_type=Room.RoomType.SINGLE,
+            capacity=1,
+            monthly_rent=Decimal('7500.00'),
+        )
+        self.client.force_login(self.warden)
+        self.client.post(
+            reverse('rooms:allotment_create'),
+            {
+                'room': room2.pk,
+                'resident': student.pk,
+                'allotted_date': timezone.localdate().isoformat(),
+            },
+        )
+        self.assertContains(self.client.get(reverse('fees:single_fee_create')), 'Ananya Verma')
+
+        # 7. Warden creates one current fee and one overdue fee for Ananya.
+        today = timezone.localdate()
+        self.client.post(
+            reverse('fees:generate_monthly_fees'),
+            {'month': 12, 'year': 2026, 'due_date': (today + timedelta(days=7)).isoformat(), 'late_fine': '200.00'},
+        )
+        self.client.post(
+            reverse('fees:generate_monthly_fees'),
+            {'month': 11, 'year': 2026, 'due_date': (today - timedelta(days=5)).isoformat(), 'late_fine': '200.00'},
+        )
+        dec_fee = Fee.objects.get(resident=student, month=12, year=2026)
+        nov_fee = Fee.objects.get(resident=student, month=11, year=2026)
+
+        # 8. Student pays December fee (on time); November stays overdue.
+        self.client.force_login(student)
+        pay_resp = self.client.post(reverse('fees:pay_fee', args=[dec_fee.pk]), follow=True)
+        self.assertRedirects(pay_resp, reverse('fees:receipt', args=[dec_fee.pk]))
+
+        # 9. Warden checks Paid and Pending tabs.
+        self.client.force_login(self.warden)
+        fees_page = self.client.get(reverse('fees:fee_list'))
+        self.assertIn(dec_fee, fees_page.context['paid_fees'])
+        self.assertIn(nov_fee, fees_page.context['pending_fees'])
+        self.assertEqual(fees_page.context['paid_total'], Decimal('7500.00'))
+        # s1 (6000+200) + s2 (6000+200) + Ananya (7500+200) = 20100.00
+        self.assertEqual(fees_page.context['overdue_total'], Decimal('20100.00'))
+        self.assertContains(fees_page, 'Overdue')
+
+        # Filtering by Ananya shows strictly her Paid (7500) and Overdue (7700) totals.
+        filtered = self.client.get(reverse('fees:fee_list') + '?q=Ananya')
+        self.assertEqual(filtered.context['paid_total'], Decimal('7500.00'))
+        self.assertEqual(filtered.context['overdue_total'], Decimal('7700.00'))

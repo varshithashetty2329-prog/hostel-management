@@ -66,5 +66,6 @@ class VisitorCheckInForm(forms.ModelForm):
         self.fields['resident'].queryset = User.objects.filter(
             role=User.Role.RESIDENT,
             is_active=True,
+            approval_status=User.ApprovalStatus.APPROVED,
         ).order_by('first_name', 'username')
         _apply_bootstrap_classes(self)

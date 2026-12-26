@@ -181,7 +181,9 @@ def allotment_create(request):
     has_any_rooms = room_qs.exists()
     has_available_rooms = any(r.occupied_count < r.capacity for r in room_qs)
     has_any_residents = User.objects.filter(
-        role=User.Role.RESIDENT, is_active=True
+        role=User.Role.RESIDENT,
+        is_active=True,
+        approval_status=User.ApprovalStatus.APPROVED,
     ).exists()
     has_unallotted_residents = resident_qs.exists()
 

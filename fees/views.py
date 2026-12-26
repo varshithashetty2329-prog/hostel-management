@@ -18,50 +18,32 @@ from .models import MONTH_CHOICES, Fee
 
 @role_required(User.Role.ADMIN)
 def fee_list(request):
-    """Warden view showing Paid, Pending, and Overdue fees with simple filters."""
+    """
+    Warden Fees page with Paid and Pending tabs.
+    Shows student name, room, month, amount, due date, payment date, and totals.
+    Overdue fees appear inside Pending clearly marked with an Overdue badge.
+    """
     today = timezone.localdate()
+    tab = request.GET.get('tab', '').strip().lower()
     status_filter = request.GET.get('status', '').strip().lower()
     month_filter = request.GET.get('month', '').strip()
     year_filter = request.GET.get('year', '').strip()
     query = request.GET.get('q', '').strip()
 
-    fees = Fee.objects.select_related('resident', 'room')
-
-    # Overall summary cards (computed before status filter so totals always stay accurate).
-    all_fees = Fee.objects.all()
-    paid_total = sum((f.total_paid for f in all_fees.filter(status=Fee.Status.PAID)), Decimal('0.00'))
-    paid_count = all_fees.filter(status=Fee.Status.PAID).count()
-
-    unpaid_fees = all_fees.filter(status=Fee.Status.PENDING)
-    pending_list = [f for f in unpaid_fees if f.due_date >= today]
-    overdue_list = [f for f in unpaid_fees if f.due_date < today]
-
-    pending_count = len(pending_list)
-    pending_total = sum((f.base_amount for f in pending_list), Decimal('0.00'))
-    overdue_count = len(overdue_list)
-    overdue_total = sum((f.base_amount + f.late_fine for f in overdue_list), Decimal('0.00'))
-
-    if status_filter == 'paid':
-        fees = fees.filter(status=Fee.Status.PAID)
-    elif status_filter == 'pending':
-        fees = fees.filter(status=Fee.Status.PENDING, due_date__gte=today)
-    elif status_filter == 'overdue':
-        fees = fees.filter(status=Fee.Status.PENDING, due_date__lt=today)
-    else:
-        status_filter = ''
+    base_qs = Fee.objects.select_related('resident', 'room')
 
     if month_filter.isdigit() and 1 <= int(month_filter) <= 12:
-        fees = fees.filter(month=int(month_filter))
+        base_qs = base_qs.filter(month=int(month_filter))
     else:
         month_filter = ''
 
     if year_filter.isdigit():
-        fees = fees.filter(year=int(year_filter))
+        base_qs = base_qs.filter(year=int(year_filter))
     else:
         year_filter = ''
 
     if query:
-        fees = fees.filter(
+        base_qs = base_qs.filter(
             Q(resident__first_name__icontains=query)
             | Q(resident__last_name__icontains=query)
             | Q(resident__username__icontains=query)
@@ -70,6 +52,46 @@ def fee_list(request):
             | Q(receipt_number__icontains=query)
         )
 
+    paid_fees = list(base_qs.filter(status=Fee.Status.PAID).order_by('-paid_at', '-id'))
+    all_unpaid = list(
+        base_qs.filter(status=Fee.Status.PENDING).order_by('due_date', 'resident__first_name')
+    )
+    overdue_fees = [f for f in all_unpaid if f.due_date < today]
+    not_overdue_fees = [f for f in all_unpaid if f.due_date >= today]
+
+    paid_count = len(paid_fees)
+    paid_total = sum((f.total_paid for f in paid_fees), Decimal('0.00'))
+
+    unpaid_count = len(all_unpaid)
+    unpaid_total = sum((f.total_due for f in all_unpaid), Decimal('0.00'))
+
+    pending_count = len(not_overdue_fees)
+    pending_total = sum((f.base_amount for f in not_overdue_fees), Decimal('0.00'))
+
+    overdue_count = len(overdue_fees)
+    overdue_total = sum((f.base_amount + f.late_fine for f in overdue_fees), Decimal('0.00'))
+
+    # Determine active tab and table list (supports both ?tab= and ?status= query params).
+    if status_filter == 'paid':
+        active_tab = 'paid'
+        fees = paid_fees
+        pending_tab_fees = all_unpaid
+    elif status_filter == 'overdue':
+        active_tab = 'pending'
+        fees = overdue_fees
+        pending_tab_fees = overdue_fees
+    elif status_filter == 'pending':
+        active_tab = 'pending'
+        fees = not_overdue_fees
+        pending_tab_fees = all_unpaid
+    else:
+        status_filter = ''
+        active_tab = 'paid' if tab == 'paid' else 'pending'
+        fees = paid_fees if active_tab == 'paid' else all_unpaid
+        pending_tab_fees = all_unpaid
+
+    pending_tab_total = sum((f.total_due for f in pending_tab_fees), Decimal('0.00'))
+
     available_years = sorted(
         set(Fee.objects.values_list('year', flat=True)) | {today.year},
         reverse=True,
@@ -77,6 +99,10 @@ def fee_list(request):
 
     context = {
         'fees': fees,
+        'paid_fees': paid_fees,
+        'pending_fees': pending_tab_fees,
+        'pending_tab_total': pending_tab_total,
+        'active_tab': active_tab,
         'status_filter': status_filter,
         'month_filter': month_filter,
         'year_filter': year_filter,
@@ -85,6 +111,8 @@ def fee_list(request):
         'available_years': available_years,
         'paid_count': paid_count,
         'paid_total': paid_total,
+        'unpaid_count': unpaid_count,
+        'unpaid_total': unpaid_total,
         'pending_count': pending_count,
         'pending_total': pending_total,
         'overdue_count': overdue_count,
@@ -104,6 +132,7 @@ def generate_monthly_fees(request):
         is_active=True,
         resident__is_active=True,
         resident__role=User.Role.RESIDENT,
+        resident__approval_status=User.ApprovalStatus.APPROVED,
     ).select_related('resident', 'room')
     allotted_count = active_allotments.count()
 

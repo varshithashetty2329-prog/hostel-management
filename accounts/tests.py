@@ -407,6 +407,36 @@ class AccountsModuleTests(TestCase):
         self.assertEqual(self.resident.phone, '9876543219')
         self.assertEqual(self.resident.parent_name, 'Mohan Shankar')
 
+    def test_people_page_role_filter_and_reset(self):
+        self.client.force_login(self.admin)
+
+        # All roles shown by default, dropdown auto-submits on change.
+        all_resp = self.client.get(reverse('accounts:user_list'))
+        self.assertEqual(all_resp.status_code, 200)
+        self.assertContains(all_resp, 'onchange="this.form.submit()"')
+        self.assertEqual(len(all_resp.context['users']), 3)
+
+        # Filter by Student (RESIDENT) shows ONLY students and keeps option selected.
+        student_resp = self.client.get(reverse('accounts:user_list') + '?role=RESIDENT')
+        self.assertEqual([u.role for u in student_resp.context['users']], [User.Role.RESIDENT])
+        self.assertContains(student_resp, 'value="RESIDENT" selected')
+        self.assertContains(student_resp, 'Ravi Kumar')
+        self.assertNotContains(student_resp, 'Suresh Nair')
+
+        # Filter by Security shows ONLY security.
+        sec_resp = self.client.get(reverse('accounts:user_list') + '?role=SECURITY')
+        self.assertEqual([u.role for u in sec_resp.context['users']], [User.Role.SECURITY])
+        self.assertContains(sec_resp, 'value="SECURITY" selected')
+
+        # Filter by Warden (ADMIN) shows ONLY warden.
+        warden_resp = self.client.get(reverse('accounts:user_list') + '?role=ADMIN')
+        self.assertEqual([u.role for u in warden_resp.context['users']], [User.Role.ADMIN])
+        self.assertContains(warden_resp, 'value="ADMIN" selected')
+
+        # Reset link returns to everyone.
+        reset_resp = self.client.get(reverse('accounts:user_list'))
+        self.assertEqual(len(reset_resp.context['users']), 3)
+
     def test_warden_can_reset_student_password_once(self):
         self.client.force_login(self.admin)
         reset_url = reverse('accounts:student_reset_password', args=[self.resident.pk])

@@ -6,7 +6,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h1 class="h3 fw-bold mb-1">Fees</h1>
-        <p class="text-muted mb-0">View paid, pending, and overdue monthly fees.</p>
+        <p class="text-muted mb-0">Track paid, pending, and overdue monthly fees with totals.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a href="{% url 'fees:single_fee_create' %}" class="btn btn-outline-primary">+ Add Single Fee</a>
@@ -14,10 +14,10 @@
     </div>
 </div>
 
-<!-- Paid / Pending / Overdue Summary Cards -->
+<!-- Summary Cards -->
 <div class="row g-3 mb-4">
     <div class="col-md-4">
-        <a href="{% url 'fees:fee_list' %}?status=paid" class="text-decoration-none">
+        <a href="{% url 'fees:fee_list' %}?tab=paid" class="text-decoration-none">
             <div class="card stat-card p-3 h-100">
                 <div class="text-muted small">Paid ({{ paid_count }})</div>
                 <div class="stat-value text-success">&#8377;{{ paid_total }}</div>
@@ -25,28 +25,29 @@
         </a>
     </div>
     <div class="col-md-4">
-        <a href="{% url 'fees:fee_list' %}?status=pending" class="text-decoration-none">
+        <a href="{% url 'fees:fee_list' %}?tab=pending" class="text-decoration-none">
             <div class="card stat-card p-3 h-100">
-                <div class="text-muted small">Pending ({{ pending_count }})</div>
-                <div class="stat-value text-warning">&#8377;{{ pending_total }}</div>
+                <div class="text-muted small">Pending &amp; Overdue ({{ unpaid_count }})</div>
+                <div class="stat-value text-warning">&#8377;{{ unpaid_total }}</div>
             </div>
         </a>
     </div>
     <div class="col-md-4">
-        <a href="{% url 'fees:fee_list' %}?status=overdue" class="text-decoration-none">
+        <a href="{% url 'fees:fee_list' %}?tab=pending&amp;status=overdue" class="text-decoration-none">
             <div class="card stat-card p-3 h-100">
-                <div class="text-muted small">Overdue ({{ overdue_count }})</div>
+                <div class="text-muted small">Overdue Only ({{ overdue_count }})</div>
                 <div class="stat-value text-danger">&#8377;{{ overdue_total }}</div>
             </div>
         </a>
     </div>
 </div>
 
-<!-- Filter Bar -->
+<!-- Search & Month/Year Filter Bar -->
 <div class="card content-card mb-4">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-3">
+            <input type="hidden" name="tab" value="{{ active_tab }}">
+            <div class="col-md-4">
                 <label for="searchFee" class="form-label small text-muted mb-1">Search</label>
                 <input
                     type="text"
@@ -54,19 +55,10 @@
                     name="q"
                     value="{{ query }}"
                     class="form-control"
-                    placeholder="Student, room, or receipt..."
+                    placeholder="Student name, mobile, room, or receipt..."
                 >
             </div>
-            <div class="col-md-2">
-                <label for="statusSelect" class="form-label small text-muted mb-1">Status</label>
-                <select id="statusSelect" name="status" class="form-select">
-                    <option value="">All</option>
-                    <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Paid</option>
-                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending</option>
-                    <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>Overdue</option>
-                </select>
-            </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label for="monthSelect" class="form-label small text-muted mb-1">Month</label>
                 <select id="monthSelect" name="month" class="form-select">
                     <option value="">All Months</option>
@@ -90,85 +82,199 @@
             </div>
             <div class="col-md-3 d-flex gap-2">
                 <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
-                <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary">Reset</a>
+                <a href="{% url 'fees:fee_list' %}?tab={{ active_tab }}" class="btn btn-outline-secondary">Reset</a>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Fees Table -->
+<!-- Paid / Pending Tabs -->
 <div class="card content-card">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Student</th>
-                    <th>Room</th>
-                    <th>Month</th>
-                    <th>Rent</th>
-                    <th>Late Fine</th>
-                    <th>Total</th>
-                    <th>Due Date</th>
-                    <th>Status</th>
-                    <th class="text-end">Receipt</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for fee in fees %}
-                    <tr>
-                        <td>
-                            <div class="fw-medium">{{ fee.resident.display_name }}</div>
-                            <div class="small text-muted">@{{ fee.resident.username }}</div>
-                        </td>
-                        <td>Room {{ fee.room.room_number }}</td>
-                        <td>{{ fee.month_label }}</td>
-                        <td>&#8377;{{ fee.base_amount }}</td>
-                        <td>
-                            {% if fee.current_late_fine > 0 %}
-                                <span class="text-danger">&#8377;{{ fee.current_late_fine }}</span>
-                            {% else %}
-                                <span class="text-muted">&#8377;0.00</span>
-                            {% endif %}
-                        </td>
-                        <td class="fw-semibold">&#8377;{{ fee.total_due }}</td>
-                        <td>{{ fee.due_date|date:"d M Y" }}</td>
-                        <td>
-                            {% if fee.is_paid %}
-                                <span class="badge bg-success">Paid</span>
-                            {% elif fee.is_overdue %}
-                                <span class="badge bg-danger">Overdue</span>
-                            {% else %}
-                                <span class="badge bg-warning text-dark">Pending</span>
-                            {% endif %}
-                        </td>
-                        <td class="text-end">
-                            {% if fee.is_paid %}
-                                <a href="{% url 'fees:receipt' fee.pk %}" class="btn btn-sm btn-outline-primary">
-                                    View Receipt
-                                </a>
-                            {% else %}
-                                <span class="text-muted small">&mdash;</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% empty %}
-                    <tr>
-                        <td colspan="9" class="text-center py-5">
-                            <p class="text-muted mb-2">
-                                {% if query or status_filter or month_filter or year_filter %}
-                                    No fees match your filter.
-                                {% else %}
-                                    No fees created yet.
-                                {% endif %}
-                            </p>
-                            <a href="{% url 'fees:generate_monthly_fees' %}" class="btn btn-primary btn-sm">
-                                + Create Monthly Fees
-                            </a>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div class="card-header bg-white pt-3 pb-0 px-3 border-bottom-0">
+        <ul class="nav nav-tabs" id="feeTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button
+                    class="nav-link fw-semibold {% if active_tab == 'pending' %}active{% endif %}"
+                    id="pending-tab"
+                    data-bs-toggle="tab"
+                    data-bs-target="#pending-pane"
+                    type="button"
+                    role="tab"
+                    aria-controls="pending-pane"
+                    aria-selected="{% if active_tab == 'pending' %}true{% else %}false{% endif %}"
+                >
+                    Pending
+                    <span class="badge rounded-pill {% if overdue_count > 0 %}bg-danger{% else %}bg-warning text-dark{% endif %} ms-1">
+                        {{ unpaid_count }}
+                    </span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button
+                    class="nav-link fw-semibold {% if active_tab == 'paid' %}active{% endif %}"
+                    id="paid-tab"
+                    data-bs-toggle="tab"
+                    data-bs-target="#paid-pane"
+                    type="button"
+                    role="tab"
+                    aria-controls="paid-pane"
+                    aria-selected="{% if active_tab == 'paid' %}true{% else %}false{% endif %}"
+                >
+                    Paid
+                    <span class="badge rounded-pill bg-success ms-1">{{ paid_count }}</span>
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="tab-content" id="feeTabContent">
+        <!-- PENDING TAB (includes Overdue, clearly marked) -->
+        <div
+            class="tab-pane fade {% if active_tab == 'pending' %}show active{% endif %}"
+            id="pending-pane"
+            role="tabpanel"
+            aria-labelledby="pending-tab"
+        >
+            {% if status_filter == 'overdue' %}
+                <div class="px-3 py-2 bg-danger-subtle small d-flex justify-content-between align-items-center">
+                    <span>Showing <strong>Overdue</strong> fees only.</span>
+                    <a href="{% url 'fees:fee_list' %}?tab=pending" class="text-decoration-none">Show all pending &amp; overdue</a>
+                </div>
+            {% endif %}
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Student Name</th>
+                            <th>Room</th>
+                            <th>Month</th>
+                            <th>Amount</th>
+                            <th>Due Date</th>
+                            <th>Payment Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fee in pending_fees %}
+                            <tr {% if fee.is_overdue %}class="table-danger bg-opacity-25"{% endif %}>
+                                <td>
+                                    <div class="fw-medium">{{ fee.resident.display_name }}</div>
+                                    <div class="small text-muted">@{{ fee.resident.username }}</div>
+                                </td>
+                                <td>Room {{ fee.room.room_number }}</td>
+                                <td>{{ fee.month_label }}</td>
+                                <td class="fw-semibold">
+                                    &#8377;{{ fee.total_due }}
+                                    {% if fee.current_late_fine > 0 %}
+                                        <div class="small text-danger fw-normal">
+                                            &#8377;{{ fee.base_amount }} + &#8377;{{ fee.current_late_fine }} fine
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>{{ fee.due_date|date:"d M Y" }}</td>
+                                <td class="text-muted small">Not paid yet</td>
+                                <td>
+                                    {% if fee.is_overdue %}
+                                        <span class="badge bg-danger">Overdue</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">Pending</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center py-5">
+                                    <p class="text-muted mb-2">
+                                        {% if query or month_filter or year_filter or status_filter == 'overdue' %}
+                                            No pending fees match your filter.
+                                        {% else %}
+                                            No pending fees right now.
+                                        {% endif %}
+                                    </p>
+                                    <a href="{% url 'fees:generate_monthly_fees' %}" class="btn btn-primary btn-sm">
+                                        + Create Monthly Fees
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if pending_fees %}
+                        <tfoot class="table-light fw-bold">
+                            <tr>
+                                <td colspan="3">Total Pending ({{ pending_fees|length }} bill{{ pending_fees|length|pluralize }})</td>
+                                <td colspan="4" class="text-danger">&#8377;{{ pending_tab_total }}</td>
+                            </tr>
+                        </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+
+        <!-- PAID TAB -->
+        <div
+            class="tab-pane fade {% if active_tab == 'paid' %}show active{% endif %}"
+            id="paid-pane"
+            role="tabpanel"
+            aria-labelledby="paid-tab"
+        >
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Student Name</th>
+                            <th>Room</th>
+                            <th>Month</th>
+                            <th>Amount</th>
+                            <th>Due Date</th>
+                            <th>Payment Date</th>
+                            <th class="text-end">Receipt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fee in paid_fees %}
+                            <tr>
+                                <td>
+                                    <div class="fw-medium">{{ fee.resident.display_name }}</div>
+                                    <div class="small text-muted">@{{ fee.resident.username }}</div>
+                                </td>
+                                <td>Room {{ fee.room.room_number }}</td>
+                                <td>{{ fee.month_label }}</td>
+                                <td class="fw-semibold">
+                                    &#8377;{{ fee.total_paid }}
+                                    {% if fee.fine_charged > 0 %}
+                                        <div class="small text-danger fw-normal">
+                                            incl. &#8377;{{ fee.fine_charged }} fine
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>{{ fee.due_date|date:"d M Y" }}</td>
+                                <td class="small">{{ fee.paid_at|date:"d M Y, h:i A"|default:"-" }}</td>
+                                <td class="text-end">
+                                    <a href="{% url 'fees:receipt' fee.pk %}" class="btn btn-sm btn-outline-primary">
+                                        View Receipt
+                                    </a>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-5">
+                                    No paid fees yet for this filter.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if paid_fees %}
+                        <tfoot class="table-light fw-bold">
+                            <tr>
+                                <td colspan="3">Total Paid ({{ paid_fees|length }} bill{{ paid_fees|length|pluralize }})</td>
+                                <td colspan="4" class="text-success">&#8377;{{ paid_total }}</td>
+                            </tr>
+                        </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

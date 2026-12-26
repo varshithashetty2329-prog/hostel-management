@@ -118,12 +118,19 @@ class UnifiedLoginForm(forms.Form):
         if not chosen_role or not identifier or not password:
             return cleaned_data
 
-        # Look up matching account(s) by username or mobile number.
+        # Look up matching account(s) by username (case-insensitive) or mobile number.
         candidates = list(
-            User.objects.filter(Q(username=identifier) | Q(phone=identifier)).order_by('id')
+            User.objects.filter(
+                Q(username__iexact=identifier) | Q(phone=identifier)
+            ).order_by('id')
         )
         # Prefer accounts whose role matches the dropdown choice first.
         candidates.sort(key=lambda u: 0 if u.role == chosen_role else 1)
+
+        if not candidates:
+            raise forms.ValidationError(
+                'No account found with that mobile number or username.'
+            )
 
         matched_user = None
         inactive_match = None
@@ -143,7 +150,7 @@ class UnifiedLoginForm(forms.Form):
             if inactive_match is not None:
                 if inactive_match.approval_status == User.ApprovalStatus.PENDING:
                     raise forms.ValidationError(
-                        'Your sign-up request is waiting for Warden approval. '
+                        'Your account is waiting for Warden approval. '
                         'Please try logging in after it is approved.'
                     )
                 if inactive_match.approval_status == User.ApprovalStatus.REJECTED:
@@ -155,7 +162,7 @@ class UnifiedLoginForm(forms.Form):
                     'Your account is currently turned off. Please contact the Warden.'
                 )
             raise forms.ValidationError(
-                'Invalid mobile number/username or password. Please try again.'
+                'Wrong password. Please try again.'
             )
 
         if matched_user.role != chosen_role:
