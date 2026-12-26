@@ -21,6 +21,11 @@ class User(AbstractUser):
         help_text='Determines which dashboard and modules this user can access.',
     )
     phone = models.CharField(max_length=15, blank=True)
+    parent_name = models.CharField(
+        max_length=150,
+        blank=True,
+        help_text='Parent or guardian name (used for students).',
+    )
     guardian_phone = models.CharField(
         max_length=15,
         blank=True,

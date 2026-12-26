@@ -1,8 +1,43 @@
+import secrets
+import string
+
 from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import UserCreationForm
 
 from .models import User
+
+
+# Characters that are easy to read aloud or type (no 0/O/1/l/I confusion).
+TEMP_PASSWORD_ALPHABET = ''.join(
+    ch for ch in (string.ascii_letters + string.digits) if ch not in '0O1lI'
+)
+
+
+def generate_temp_password(length=8):
+    """Generate a cryptographically random temporary password (default 8 chars)."""
+    return ''.join(secrets.choice(TEMP_PASSWORD_ALPHABET) for _ in range(length))
+
+
+def _validate_ten_digit_phone(phone, exclude_pk=None):
+    """Validate that a mobile number is exactly 10 digits and unique."""
+    phone = (phone or '').strip()
+    if not phone.isdigit() or len(phone) != 10:
+        raise forms.ValidationError(
+            'Mobile number must be exactly 10 digits.'
+        )
+
+    existing_phone = User.objects.filter(phone=phone)
+    existing_username = User.objects.filter(username=phone)
+    if exclude_pk:
+        existing_phone = existing_phone.exclude(pk=exclude_pk)
+        existing_username = existing_username.exclude(pk=exclude_pk)
+
+    if existing_phone.exists() or existing_username.exists():
+        raise forms.ValidationError(
+            'This mobile number is already used by another account.'
+        )
+    return phone
 
 
 def _apply_bootstrap_classes(form):
@@ -159,6 +194,134 @@ class StaffLoginForm(RoleLoginMixin, forms.Form):
 
         self.user_cache = matched_user
         return cleaned_data
+
+
+class StudentCreateForm(forms.ModelForm):
+    """
+    Minimal Add Student form for Warden.
+    Only asks for Full name, Mobile number (10 digits, unique), and Parent's name.
+    Username (= mobile number) and an 8-character random password are created automatically.
+    """
+
+    full_name = forms.CharField(
+        max_length=250,
+        required=True,
+        label='Full name',
+        help_text='Example: Ravi Kumar',
+        widget=forms.TextInput(attrs={'placeholder': 'Enter student full name', 'autofocus': True}),
+    )
+    phone = forms.CharField(
+        max_length=10,
+        required=True,
+        label='Mobile number',
+        help_text='Exactly 10 digits. Also used as the student login ID.',
+        widget=forms.TextInput(
+            attrs={
+                'placeholder': 'e.g. 9876543210',
+                'inputmode': 'numeric',
+                'maxlength': '10',
+            }
+        ),
+    )
+    parent_name = forms.CharField(
+        max_length=150,
+        required=True,
+        label="Parent's name",
+        help_text='Example: Suresh Kumar',
+        widget=forms.TextInput(attrs={'placeholder': "Enter parent's full name"}),
+    )
+
+    class Meta:
+        model = User
+        fields = ['full_name', 'phone', 'parent_name']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean_phone(self):
+        return _validate_ten_digit_phone(self.cleaned_data.get('phone'))
+
+    def save(self, commit=True):
+        """Create student account and return (user, temporary_password)."""
+        user = super().save(commit=False)
+        first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
+        phone = self.cleaned_data['phone']
+        temp_password = generate_temp_password(8)
+
+        user.first_name = first_name
+        user.last_name = last_name
+        user.phone = phone
+        user.username = phone
+        user.parent_name = self.cleaned_data['parent_name'].strip()
+        user.role = User.Role.RESIDENT
+        user.set_password(temp_password)
+
+        if commit:
+            user.save()
+        return user, temp_password
+
+
+class StudentEditForm(forms.ModelForm):
+    """Simple form for Warden to update an existing Student account."""
+
+    full_name = forms.CharField(
+        max_length=250,
+        required=True,
+        label='Full name',
+        help_text='Example: Ravi Kumar',
+        widget=forms.TextInput(attrs={'placeholder': 'Enter student full name'}),
+    )
+    phone = forms.CharField(
+        max_length=10,
+        required=True,
+        label='Mobile number',
+        help_text='Exactly 10 digits. Used by the student to log in.',
+        widget=forms.TextInput(
+            attrs={
+                'placeholder': 'e.g. 9876543210',
+                'inputmode': 'numeric',
+                'maxlength': '10',
+            }
+        ),
+    )
+    parent_name = forms.CharField(
+        max_length=150,
+        required=True,
+        label="Parent's name",
+        help_text='Example: Suresh Kumar',
+        widget=forms.TextInput(attrs={'placeholder': "Enter parent's full name"}),
+    )
+
+    class Meta:
+        model = User
+        fields = ['full_name', 'phone', 'parent_name', 'is_active']
+        labels = {
+            'is_active': 'Account is active (student can log in)',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields['full_name'].initial = self.instance.get_full_name().strip()
+        _apply_bootstrap_classes(self)
+
+    def clean_phone(self):
+        return _validate_ten_digit_phone(
+            self.cleaned_data.get('phone'),
+            exclude_pk=self.instance.pk,
+        )
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        first_name, last_name = _split_full_name(self.cleaned_data['full_name'])
+        user.first_name = first_name
+        user.last_name = last_name
+        user.phone = self.cleaned_data['phone']
+        user.parent_name = self.cleaned_data['parent_name'].strip()
+        if commit:
+            user.save()
+        return user
 
 
 class CreateUserForm(UserCreationForm):

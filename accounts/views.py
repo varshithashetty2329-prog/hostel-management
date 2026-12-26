@@ -8,7 +8,15 @@ from django.views.decorators.http import require_POST
 from rooms.models import Allotment, Room
 
 from .decorators import role_required
-from .forms import CreateUserForm, EditUserForm, StaffLoginForm, StudentLoginForm
+from .forms import (
+    CreateUserForm,
+    EditUserForm,
+    StaffLoginForm,
+    StudentCreateForm,
+    StudentEditForm,
+    StudentLoginForm,
+    generate_temp_password,
+)
 from .models import User
 
 
@@ -212,9 +220,71 @@ def user_list(request):
 
 
 @role_required(User.Role.ADMIN)
+def student_create(request):
+    """
+    Warden view to add a Student with only Full name, Mobile number, and Parent's name.
+    Username (= mobile number) and an 8-character temporary password are created automatically
+    and shown once on the credentials page.
+    """
+    form = StudentCreateForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        student, temp_password = form.save()
+        request.session['one_time_credentials'] = {
+            'student_id': student.pk,
+            'full_name': student.display_name,
+            'phone': student.phone,
+            'username': student.username,
+            'parent_name': student.parent_name,
+            'temp_password': temp_password,
+            'action': 'created',
+        }
+        return redirect('accounts:student_credentials')
+
+    return render(request, 'accounts/student_form.html', {'form': form})
+
+
+@role_required(User.Role.ADMIN)
+def student_credentials(request):
+    """
+    Show a student's generated temporary password strictly ONCE.
+    `pop()` removes it from the session immediately after reading.
+    """
+    credentials = request.session.pop('one_time_credentials', None)
+    return render(
+        request,
+        'accounts/student_credentials.html',
+        {'credentials': credentials},
+    )
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def student_reset_password(request, pk):
+    """Generate a new random 8-character temporary password for a Student."""
+    student = get_object_or_404(User, pk=pk, role=User.Role.RESIDENT)
+    temp_password = generate_temp_password(8)
+    student.set_password(temp_password)
+    student.save(update_fields=['password'])
+
+    request.session['one_time_credentials'] = {
+        'student_id': student.pk,
+        'full_name': student.display_name,
+        'phone': student.phone,
+        'username': student.username,
+        'parent_name': student.parent_name,
+        'temp_password': temp_password,
+        'action': 'reset',
+    }
+    return redirect('accounts:student_credentials')
+
+
+@role_required(User.Role.ADMIN)
 def user_create(request):
-    """Admin/Warden view to create a new Resident, Security, or Admin account."""
+    """Warden view to create a new Security or Warden account (Students use student_create)."""
     preset_role = request.GET.get('role', '').strip().upper()
+    if request.method == 'GET' and preset_role == User.Role.RESIDENT:
+        return redirect('accounts:student_create')
+
     initial = {}
     if preset_role in User.Role.values:
         initial['role'] = preset_role
@@ -228,14 +298,12 @@ def user_create(request):
         )
         return redirect('accounts:user_list')
 
-    page_title = 'Add Student' if preset_role == User.Role.RESIDENT else 'Add Person'
-
     return render(
         request,
         'accounts/user_form.html',
         {
             'form': form,
-            'page_title': page_title,
+            'page_title': 'Add Person',
             'is_edit': False,
         },
     )
@@ -243,12 +311,36 @@ def user_create(request):
 
 @role_required(User.Role.ADMIN)
 def user_edit(request, pk):
-    """Admin/Warden view to edit an existing user's details."""
+    """Warden view to edit an existing person's details."""
     target_user = get_object_or_404(User, pk=pk)
+
+    if target_user.role == User.Role.RESIDENT:
+        old_phone = target_user.phone
+        form = StudentEditForm(request.POST or None, instance=target_user)
+        if request.method == 'POST' and form.is_valid():
+            updated = form.save()
+            # Keep auto-generated username in sync when mobile number changes.
+            if updated.username == old_phone and updated.username != updated.phone:
+                updated.username = updated.phone
+                updated.save(update_fields=['username'])
+            messages.success(
+                request, f'Student "{updated.label_with_username}" updated.'
+            )
+            return redirect('accounts:user_list')
+
+        return render(
+            request,
+            'accounts/student_edit.html',
+            {
+                'form': form,
+                'target_user': target_user,
+            },
+        )
+
     form = EditUserForm(request.POST or None, instance=target_user)
 
     if request.method == 'POST' and form.is_valid():
-        # Prevent the currently logged-in admin from locking themselves out.
+        # Prevent the currently logged-in warden from locking themselves out.
         if target_user == request.user and not form.cleaned_data['is_active']:
             form.add_error('is_active', 'You cannot turn off your own account.')
         elif (

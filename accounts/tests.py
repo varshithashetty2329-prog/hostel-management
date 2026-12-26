@@ -5,7 +5,7 @@ from .models import User
 
 
 class AccountsModuleTests(TestCase):
-    """Tests for role-specific login pages, wrong-page blocking, permissions, and user management."""
+    """Tests for role logins, minimal student creation, one-time passwords, and permissions."""
 
     def setUp(self):
         self.admin = User.objects.create_user(
@@ -23,6 +23,7 @@ class AccountsModuleTests(TestCase):
             last_name='Kumar',
             role=User.Role.RESIDENT,
             phone='9876543210',
+            parent_name='Suresh Kumar',
         )
         self.security = User.objects.create_user(
             username='guard1',
@@ -61,7 +62,6 @@ class AccountsModuleTests(TestCase):
         self.assertContains(security_page, 'Username')
 
     def test_login_redirects_each_role_to_own_dashboard(self):
-        # Student logs in using Mobile number + password
         resp = self.client.post(
             reverse('accounts:student_login'),
             {'phone': '9876543210', 'password': 'StrongPassword@123'},
@@ -69,7 +69,6 @@ class AccountsModuleTests(TestCase):
         self.assertRedirects(resp, reverse('accounts:resident_dashboard'))
         self.client.logout()
 
-        # Warden logs in using username + password
         resp = self.client.post(
             reverse('accounts:warden_login'),
             {'username': 'warden1', 'password': 'StrongPassword@123'},
@@ -77,7 +76,6 @@ class AccountsModuleTests(TestCase):
         self.assertRedirects(resp, reverse('accounts:admin_dashboard'))
         self.client.logout()
 
-        # Security logs in using username + password
         resp = self.client.post(
             reverse('accounts:security_login'),
             {'username': 'guard1', 'password': 'StrongPassword@123'},
@@ -86,7 +84,6 @@ class AccountsModuleTests(TestCase):
 
     def test_wrong_login_page_blocks_login_with_friendly_message(self):
         cases = [
-            # (url_name, payload, expected_hint)
             (
                 'accounts:warden_login',
                 {'username': 'resident1', 'password': 'StrongPassword@123'},
@@ -125,19 +122,135 @@ class AccountsModuleTests(TestCase):
             self.assertContains(response, expected_hint)
             self.assertNotIn('_auth_user_id', self.client.session)
 
+    def test_student_create_form_has_only_three_required_fields(self):
+        self.client.force_login(self.admin)
+        # Existing ?role=RESIDENT links redirect to the minimal student form.
+        redirect_resp = self.client.get(reverse('accounts:user_create') + '?role=RESIDENT')
+        self.assertRedirects(redirect_resp, reverse('accounts:student_create'))
+
+        response = self.client.get(reverse('accounts:student_create'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context['form'].fields.keys()),
+            ['full_name', 'phone', 'parent_name'],
+        )
+        self.assertNotContains(response, 'name="username"')
+        self.assertNotContains(response, 'name="password1"')
+        self.assertContains(response, "Parent&#x27;s name")
+
+    def test_add_student_auto_creates_login_and_shows_temp_password_once(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse('accounts:student_create'),
+            {
+                'full_name': 'Meera Patel',
+                'phone': '9123456789',
+                'parent_name': 'Kishore Patel',
+            },
+            follow=True,
+        )
+        self.assertRedirects(response, reverse('accounts:student_credentials'))
+        creds = response.context['credentials']
+        self.assertIsNotNone(creds)
+        temp_password = creds['temp_password']
+        self.assertEqual(len(temp_password), 8)
+        self.assertContains(response, temp_password)
+
+        created = User.objects.get(username='9123456789')
+        self.assertEqual(created.first_name, 'Meera')
+        self.assertEqual(created.last_name, 'Patel')
+        self.assertEqual(created.phone, '9123456789')
+        self.assertEqual(created.parent_name, 'Kishore Patel')
+        self.assertEqual(created.role, User.Role.RESIDENT)
+        self.assertTrue(created.check_password(temp_password))
+
+        # Refreshing the credentials page must NOT display the password again.
+        second_view = self.client.get(reverse('accounts:student_credentials'))
+        self.assertIsNone(second_view.context['credentials'])
+        self.assertNotContains(second_view, temp_password)
+        self.assertContains(second_view, 'Already Hidden')
+
+        # The new student can immediately log in on Student Login with phone + temp password.
+        self.client.logout()
+        login_resp = self.client.post(
+            reverse('accounts:student_login'),
+            {'phone': '9123456789', 'password': temp_password},
+        )
+        self.assertRedirects(login_resp, reverse('accounts:resident_dashboard'))
+
+    def test_student_mobile_must_be_10_digits_and_unique(self):
+        self.client.force_login(self.admin)
+        bad_numbers = ['12345', '98765abcde', '98765432101', '']
+        for bad in bad_numbers:
+            resp = self.client.post(
+                reverse('accounts:student_create'),
+                {
+                    'full_name': 'Bad Phone',
+                    'phone': bad,
+                    'parent_name': 'Parent One',
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertTrue(resp.context['form'].errors.get('phone'))
+
+        # Duplicate of existing student's phone
+        dup_resp = self.client.post(
+            reverse('accounts:student_create'),
+            {
+                'full_name': 'Dup Student',
+                'phone': '9876543210',
+                'parent_name': 'Parent Two',
+            },
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertContains(dup_resp, 'already used')
+
+    def test_warden_can_reset_student_password_once(self):
+        self.client.force_login(self.admin)
+        reset_url = reverse('accounts:student_reset_password', args=[self.resident.pk])
+        self.assertEqual(self.client.get(reset_url).status_code, 405)
+
+        response = self.client.post(reset_url, follow=True)
+        self.assertRedirects(response, reverse('accounts:student_credentials'))
+        creds = response.context['credentials']
+        new_password = creds['temp_password']
+        self.assertEqual(len(new_password), 8)
+        self.assertNotEqual(new_password, 'StrongPassword@123')
+
+        # Old password stopped working; new one works.
+        self.resident.refresh_from_db()
+        self.assertFalse(self.resident.check_password('StrongPassword@123'))
+        self.assertTrue(self.resident.check_password(new_password))
+
+        # Refresh hides the new password again.
+        again = self.client.get(reverse('accounts:student_credentials'))
+        self.assertIsNone(again.context['credentials'])
+
+    def test_staff_add_form_stays_unchanged(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('accounts:user_create'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context['form'].fields.keys()),
+            ['full_name', 'username', 'phone', 'role', 'password1', 'password2'],
+        )
+
     def test_role_based_access_blocking(self):
         self.client.force_login(self.resident)
+        for url_name in (
+            'accounts:admin_dashboard',
+            'accounts:security_dashboard',
+            'accounts:user_list',
+            'accounts:user_create',
+            'accounts:student_create',
+            'accounts:student_credentials',
+        ):
+            self.assertEqual(self.client.get(reverse(url_name)).status_code, 403)
         self.assertEqual(
-            self.client.get(reverse('accounts:admin_dashboard')).status_code, 403
-        )
-        self.assertEqual(
-            self.client.get(reverse('accounts:security_dashboard')).status_code, 403
-        )
-        self.assertEqual(
-            self.client.get(reverse('accounts:user_list')).status_code, 403
-        )
-        self.assertEqual(
-            self.client.get(reverse('accounts:user_create')).status_code, 403
+            self.client.post(
+                reverse('accounts:student_reset_password', args=[self.resident.pk])
+            ).status_code,
+            403,
         )
 
         self.client.force_login(self.security)
@@ -147,72 +260,9 @@ class AccountsModuleTests(TestCase):
         self.assertEqual(
             self.client.get(reverse('accounts:resident_dashboard')).status_code, 403
         )
-
-    def test_admin_can_create_resident_account(self):
-        self.client.force_login(self.admin)
-        response = self.client.post(
-            reverse('accounts:user_create'),
-            {
-                'full_name': 'Meera Patel',
-                'username': 'resident2',
-                'phone': '9123456789',
-                'role': User.Role.RESIDENT,
-                'password1': 'SafePass@2026',
-                'password2': 'SafePass@2026',
-            },
-        )
-        self.assertRedirects(response, reverse('accounts:user_list'))
-        created = User.objects.get(username='resident2')
-        self.assertEqual(created.first_name, 'Meera')
-        self.assertEqual(created.last_name, 'Patel')
-        self.assertEqual(created.phone, '9123456789')
-        self.assertEqual(created.role, User.Role.RESIDENT)
-
-    def test_student_requires_unique_mobile_number_on_create(self):
-        self.client.force_login(self.admin)
-        # Missing mobile number
-        resp = self.client.post(
-            reverse('accounts:user_create'),
-            {
-                'full_name': 'No Phone',
-                'username': 'nophone1',
-                'phone': '',
-                'role': User.Role.RESIDENT,
-                'password1': 'SafePass@2026',
-                'password2': 'SafePass@2026',
-            },
-        )
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, 'Mobile number is required')
-
-        # Duplicate mobile number used by existing student
-        resp_dup = self.client.post(
-            reverse('accounts:user_create'),
-            {
-                'full_name': 'Dup Phone',
-                'username': 'dupphone1',
-                'phone': '9876543210',
-                'role': User.Role.RESIDENT,
-                'password1': 'SafePass@2026',
-                'password2': 'SafePass@2026',
-            },
-        )
-        self.assertEqual(resp_dup.status_code, 200)
-        self.assertContains(resp_dup, 'Another student already uses this mobile number.')
-
-    def test_add_person_form_has_only_essential_fields(self):
-        self.client.force_login(self.admin)
-        response = self.client.get(reverse('accounts:user_create') + '?role=RESIDENT')
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Add Student')
         self.assertEqual(
-            list(response.context['form'].fields.keys()),
-            ['full_name', 'username', 'phone', 'role', 'password1', 'password2'],
+            self.client.get(reverse('accounts:student_create')).status_code, 403
         )
-        self.assertNotContains(response, 'Optional details')
-        self.assertNotContains(response, 'Email address')
-        self.assertNotContains(response, 'guardian_phone')
-        self.assertEqual(response.context['form'].initial.get('role'), User.Role.RESIDENT)
 
     def test_admin_dashboard_shows_residents_without_room(self):
         self.client.force_login(self.admin)

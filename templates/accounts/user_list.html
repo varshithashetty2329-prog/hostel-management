@@ -9,8 +9,8 @@
         <p class="text-muted mb-0">Add or edit Student, Security, and Warden accounts.</p>
     </div>
     <div class="d-flex gap-2">
-        <a href="{% url 'accounts:user_create' %}?role=RESIDENT" class="btn btn-primary">+ Add Student</a>
-        <a href="{% url 'accounts:user_create' %}" class="btn btn-outline-primary">+ Add Person</a>
+        <a href="{% url 'accounts:student_create' %}" class="btn btn-primary">+ Add Student</a>
+        <a href="{% url 'accounts:user_create' %}" class="btn btn-outline-primary">+ Add Staff</a>
     </div>
 </div>
 
@@ -66,7 +66,12 @@
                     <tr>
                         <td>
                             <div class="fw-medium">{{ account.display_name }}</div>
-                            <div class="small text-muted">@{{ account.username }}</div>
+                            <div class="small text-muted">
+                                @{{ account.username }}
+                                {% if account.parent_name %}
+                                    &middot; Parent: {{ account.parent_name }}
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
                             {% if account.role == 'ADMIN' %}
@@ -93,6 +98,12 @@
                                 >
                                     Edit
                                 </a>
+                                {% if account.is_resident %}
+                                    <form method="post" action="{% url 'accounts:student_reset_password' account.pk %}" class="m-0">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-warning text-dark">Reset Password</button>
+                                    </form>
+                                {% endif %}
                                 {% if account != user %}
                                     <form method="post" action="{% url 'accounts:user_toggle_active' account.pk %}" class="m-0">
                                         {% csrf_token %}

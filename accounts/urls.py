@@ -18,6 +18,17 @@ urlpatterns = [
     path('dashboard/security/', views.security_dashboard, name='security_dashboard'),
     path('users/', views.user_list, name='user_list'),
     path('users/add/', views.user_create, name='user_create'),
+    path('users/students/add/', views.student_create, name='student_create'),
+    path(
+        'users/students/credentials/',
+        views.student_credentials,
+        name='student_credentials',
+    ),
+    path(
+        'users/students/<int:pk>/reset-password/',
+        views.student_reset_password,
+        name='student_reset_password',
+    ),
     path('users/<int:pk>/edit/', views.user_edit, name='user_edit'),
     path(
         'users/<int:pk>/toggle-active/',

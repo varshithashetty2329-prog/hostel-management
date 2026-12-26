@@ -20,8 +20,8 @@ class CustomUserAdmin(UserAdmin):
     search_fields = ('username', 'first_name', 'last_name', 'phone', 'email')
 
     fieldsets = UserAdmin.fieldsets + (
-        ('Hostel Profile', {'fields': ('role', 'phone', 'guardian_phone')}),
+        ('Hostel Profile', {'fields': ('role', 'phone', 'parent_name', 'guardian_phone')}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
-        ('Hostel Profile', {'fields': ('role', 'phone', 'guardian_phone')}),
+        ('Hostel Profile', {'fields': ('role', 'phone', 'parent_name', 'guardian_phone')}),
     )
