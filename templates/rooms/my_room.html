@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+
+{% block title %}My Room | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 class="h3 fw-bold mb-1">My Room</h1>
+    <p class="text-muted mb-0">Your current room allotment details (private to your account).</p>
+</div>
+
+{% if active_allotment %}
+    <div class="card content-card mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h2 class="h6 fw-bold mb-0">Current Allotment</h2>
+            <span class="badge bg-success">Active</span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small">Room Number</div>
+                    <div class="h5 fw-bold mb-0">{{ active_allotment.room.room_number }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small">Room Type</div>
+                    <div class="h5 fw-bold mb-0">{{ active_allotment.room.get_room_type_display }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small">Floor</div>
+                    <div class="h5 fw-bold mb-0">{{ active_allotment.room.floor|default:"-" }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small">Monthly Rent</div>
+                    <div class="h5 fw-bold text-primary mb-0">&#8377;{{ active_allotment.room.monthly_rent }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small">Allotted On</div>
+                    <div class="fw-medium">{{ active_allotment.allotted_date|date:"d M Y" }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="card content-card mb-4">
+        <div class="card-body text-center py-5">
+            <h2 class="h5 fw-bold mb-2">No Room Allotted Yet</h2>
+            <p class="text-muted mb-0">
+                Please contact the Admin/Warden to have a room allotted to your account.
+            </p>
+        </div>
+    </div>
+{% endif %}
+
+{% if past_allotments %}
+    <div class="card content-card">
+        <div class="card-header bg-white py-3">
+            <h2 class="h6 fw-bold mb-0">My Past Room History</h2>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Room</th>
+                        <th>Type</th>
+                        <th>Allotted Date</th>
+                        <th>Vacated Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in past_allotments %}
+                        <tr>
+                            <td>Room {{ item.room.room_number }}</td>
+                            <td>{{ item.room.get_room_type_display }}</td>
+                            <td>{{ item.allotted_date|date:"d M Y" }}</td>
+                            <td>{{ item.vacated_date|date:"d M Y"|default:"-" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

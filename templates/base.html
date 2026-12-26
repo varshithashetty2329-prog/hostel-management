@@ -38,6 +38,16 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'accounts:user_list' %}">Users</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'rooms:room_list' %}">Rooms</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'rooms:allotment_list' %}">Allotments</a>
+                            </li>
+                        {% elif user.is_resident %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'rooms:my_room' %}">My Room</a>
+                            </li>
                         {% endif %}
                     </ul>
 

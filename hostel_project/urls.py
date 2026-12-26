@@ -5,4 +5,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     # Authentication, dashboards, and user management
     path('', include('accounts.urls')),
+    # Room management and allotment
+    path('rooms/', include('rooms.urls')),
 ]

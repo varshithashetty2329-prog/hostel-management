@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+
+{% block title %}Allotments | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Room Allotments</h1>
+        <p class="text-muted mb-0">Track active and vacated resident room allotments.</p>
+    </div>
+    <a href="{% url 'rooms:allotment_create' %}" class="btn btn-primary">+ Allot Resident</a>
+</div>
+
+<!-- Filter Bar -->
+<div class="card content-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label for="searchAllotment" class="form-label small text-muted mb-1">Search</label>
+                <input
+                    type="text"
+                    id="searchAllotment"
+                    name="q"
+                    value="{{ query }}"
+                    class="form-control"
+                    placeholder="Room number or resident name..."
+                >
+            </div>
+            <div class="col-md-4">
+                <label for="statusSelect" class="form-label small text-muted mb-1">Status</label>
+                <select id="statusSelect" name="status" class="form-select">
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                    <option value="vacated" {% if status_filter == 'vacated' %}selected{% endif %}>Vacated</option>
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+                <a href="{% url 'rooms:allotment_list' %}" class="btn btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Allotments Table -->
+<div class="card content-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Resident</th>
+                    <th>Room</th>
+                    <th>Allotted Date</th>
+                    <th>Vacated Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in allotments %}
+                    <tr>
+                        <td>
+                            <div class="fw-medium">{{ item.resident.display_name }}</div>
+                            <div class="small text-muted"><code>{{ item.resident.username }}</code></div>
+                        </td>
+                        <td>
+                            <a href="{% url 'rooms:room_detail' item.room.pk %}" class="text-decoration-none">
+                                Room {{ item.room.room_number }}
+                            </a>
+                            <div class="small text-muted">{{ item.room.get_room_type_display }}</div>
+                        </td>
+                        <td>{{ item.allotted_date|date:"d M Y" }}</td>
+                        <td>{{ item.vacated_date|date:"d M Y"|default:"-" }}</td>
+                        <td>
+                            {% if item.is_active %}
+                                <span class="badge bg-success">Active</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Vacated</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if item.is_active %}
+                                <form method="post" action="{% url 'rooms:allotment_vacate' item.pk %}" class="m-0">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Vacate</button>
+                                </form>
+                            {% else %}
+                                <span class="text-muted small">&mdash;</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">
+                            No allotments found for this filter.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

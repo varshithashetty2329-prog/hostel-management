@@ -1,9 +1,11 @@
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+
+from rooms.models import Allotment, Room
 
 from .decorators import role_required
 from .forms import CreateUserForm, EditUserForm, LoginForm
@@ -59,6 +61,12 @@ def dashboard_redirect(request):
 @role_required(User.Role.ADMIN)
 def admin_dashboard(request):
     """Dashboard for Admin / Warden."""
+    active_rooms = Room.objects.filter(is_active=True)
+    total_beds = active_rooms.aggregate(total=Sum('capacity'))['total'] or 0
+    occupied_beds = Allotment.objects.filter(
+        is_active=True, room__is_active=True
+    ).count()
+
     context = {
         'total_residents': User.objects.filter(
             role=User.Role.RESIDENT, is_active=True
@@ -70,6 +78,10 @@ def admin_dashboard(request):
             role=User.Role.ADMIN, is_active=True
         ).count(),
         'inactive_users': User.objects.filter(is_active=False).count(),
+        'total_rooms': active_rooms.count(),
+        'total_beds': total_beds,
+        'occupied_beds': occupied_beds,
+        'vacant_beds': max(total_beds - occupied_beds, 0),
         'recent_users': User.objects.order_by('-date_joined')[:5],
     }
     return render(request, 'accounts/admin_dashboard.html', context)
@@ -78,10 +90,15 @@ def admin_dashboard(request):
 @role_required(User.Role.RESIDENT)
 def resident_dashboard(request):
     """Dashboard for Resident — shows only the logged-in resident's own data."""
+    active_allotment = (
+        Allotment.objects.select_related('room')
+        .filter(resident=request.user, is_active=True)
+        .first()
+    )
     return render(
         request,
         'accounts/resident_dashboard.html',
-        {'profile': request.user},
+        {'profile': request.user, 'active_allotment': active_allotment},
     )
 
 
