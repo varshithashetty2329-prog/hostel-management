@@ -84,9 +84,17 @@
                 </div>
             </div>
             <div class="col-sm-6">
-                <div class="card content-card module-placeholder p-3 h-100">
-                    <h3 class="h6 fw-bold mb-1">My Complaints</h3>
-                    <p class="text-muted small mb-0">Raise and track your own complaints here (Module 4).</p>
+                <div class="card content-card p-3 h-100">
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <h3 class="h6 fw-bold mb-0">My Complaints</h3>
+                        <a href="{% url 'complaints:my_complaints' %}" class="small text-decoration-none">Open</a>
+                    </div>
+                    {% if my_open_complaints_count > 0 %}
+                        <div class="fw-semibold text-warning">{{ my_open_complaints_count }} active complaint(s)</div>
+                        <div class="text-muted small">Click Open to see status &amp; remarks</div>
+                    {% else %}
+                        <p class="text-muted small mb-0">No active complaints. Need help? Click Open.</p>
+                    {% endif %}
                 </div>
             </div>
             <div class="col-sm-6">

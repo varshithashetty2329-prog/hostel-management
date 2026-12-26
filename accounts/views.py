@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from complaints.models import Complaint
 from fees.models import Fee
 from rooms.models import Allotment, Room
 
@@ -169,6 +170,12 @@ def admin_dashboard(request):
             status=Fee.Status.PENDING,
             due_date__gte=timezone.localdate(),
         ).count(),
+        'open_complaints_count': Complaint.objects.filter(
+            status=Complaint.Status.OPEN,
+        ).count(),
+        'in_progress_complaints_count': Complaint.objects.filter(
+            status=Complaint.Status.IN_PROGRESS,
+        ).count(),
         'recent_users': User.objects.order_by('-date_joined')[:5],
     }
     return render(request, 'accounts/admin_dashboard.html', context)
@@ -191,6 +198,10 @@ def resident_dashboard(request):
         due_date__lt=timezone.localdate()
     ).count()
     my_pending_total = sum(f.total_due for f in my_unpaid_fees)
+    my_open_complaints_count = Complaint.objects.filter(
+        resident=request.user,
+        status__in=[Complaint.Status.OPEN, Complaint.Status.IN_PROGRESS],
+    ).count()
 
     return render(
         request,
@@ -201,6 +212,7 @@ def resident_dashboard(request):
             'my_pending_count': my_pending_count,
             'my_overdue_count': my_overdue_count,
             'my_pending_total': my_pending_total,
+            'my_open_complaints_count': my_open_complaints_count,
         },
     )
 

@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'accounts',
     'rooms',
     'fees',
+    'complaints',
 ]
 
 MIDDLEWARE = [

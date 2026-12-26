@@ -150,9 +150,15 @@
                         <span class="badge bg-success">Ready</span>
                     {% endif %}
                 </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center text-muted">
-                    4. Complaints
-                    <span class="badge bg-light text-secondary border">Coming soon</span>
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <a href="{% url 'complaints:complaint_list' %}" class="text-decoration-none text-dark">4. Complaints</a>
+                    {% if open_complaints_count > 0 %}
+                        <span class="badge bg-danger">{{ open_complaints_count }} open</span>
+                    {% elif in_progress_complaints_count > 0 %}
+                        <span class="badge bg-warning text-dark">{{ in_progress_complaints_count }} in progress</span>
+                    {% else %}
+                        <span class="badge bg-success">Ready</span>
+                    {% endif %}
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center text-muted">
                     5. Visitor Log

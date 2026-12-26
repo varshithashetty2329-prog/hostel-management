@@ -9,4 +9,6 @@ urlpatterns = [
     path('rooms/', include('rooms.urls')),
     # Monthly fee billing, simulated payments, and receipts
     path('fees/', include('fees.urls')),
+    # Student complaints and Warden resolution workflow
+    path('complaints/', include('complaints.urls')),
 ]

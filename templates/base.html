@@ -47,12 +47,18 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'fees:fee_list' %}">Fees</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'complaints:complaint_list' %}">Complaints</a>
+                            </li>
                         {% elif user.is_resident %}
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'rooms:my_room' %}">My Room</a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'fees:my_fees' %}">My Fees</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'complaints:my_complaints' %}">My Complaints</a>
                             </li>
                         {% endif %}
                     </ul>
