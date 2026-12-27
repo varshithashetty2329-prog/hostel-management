@@ -7,10 +7,13 @@
     <div>
         <h1 class="h3 fw-bold mb-1">Pending Requests</h1>
         <p class="text-muted mb-0">
-            Review new sign-up requests. People cannot log in until you approve them.
+            Review new sign-up requests. Pick a batch for students when approving.
         </p>
     </div>
-    <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">Back to People</a>
+    <div class="d-flex gap-2">
+        <a href="{% url 'accounts:batch_list' %}" class="btn btn-outline-primary btn-sm">Manage Batches</a>
+        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">Back to People</a>
+    </div>
 </div>
 
 <div class="card content-card">
@@ -43,9 +46,17 @@
                         <td>{{ req_user.parent_name|default:"-" }}</td>
                         <td class="small text-muted">{{ req_user.date_joined|date:"d M Y, h:i A" }}</td>
                         <td class="text-end">
-                            <div class="d-inline-flex gap-2">
-                                <form method="post" action="{% url 'accounts:approve_request' req_user.pk %}" class="m-0">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-2 align-items-center">
+                                <form method="post" action="{% url 'accounts:approve_request' req_user.pk %}" class="d-inline-flex gap-2 align-items-center m-0">
                                     {% csrf_token %}
+                                    {% if req_user.is_resident %}
+                                        <select name="batch" class="form-select form-select-sm" style="width: auto;" aria-label="Assign batch">
+                                            <option value="">No batch</option>
+                                            {% for batch in batches %}
+                                                <option value="{{ batch.pk }}">{{ batch.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    {% endif %}
                                     <button type="submit" class="btn btn-sm btn-success">Approve</button>
                                 </form>
                                 <form method="post" action="{% url 'accounts:reject_request' req_user.pk %}" class="m-0">

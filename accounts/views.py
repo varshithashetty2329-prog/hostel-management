@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -16,6 +16,7 @@ from visitors.models import VisitorLog
 
 from .decorators import role_required
 from .forms import (
+    BatchForm,
     CreateUserForm,
     EditUserForm,
     SignUpForm,
@@ -23,7 +24,7 @@ from .forms import (
     UnifiedLoginForm,
     generate_temp_password,
 )
-from .models import User
+from .models import Batch, User
 
 
 def get_dashboard_url_name(user):
@@ -136,11 +137,11 @@ def admin_dashboard(request):
         'occupied_beds': occupied_beds,
         'vacant_beds': max(total_beds - occupied_beds, 0),
         'overdue_fees_count': Fee.objects.filter(
-            status=Fee.Status.PENDING,
+            status__in=[Fee.Status.PENDING, Fee.Status.WAITING],
             due_date__lt=timezone.localdate(),
         ).count(),
         'pending_fees_count': Fee.objects.filter(
-            status=Fee.Status.PENDING,
+            status__in=[Fee.Status.PENDING, Fee.Status.WAITING],
             due_date__gte=timezone.localdate(),
         ).count(),
         'open_complaints_count': Complaint.objects.filter(
@@ -170,7 +171,7 @@ def resident_dashboard(request):
     )
     my_unpaid_fees = Fee.objects.filter(
         resident=request.user,
-        status=Fee.Status.PENDING,
+        status__in=[Fee.Status.PENDING, Fee.Status.WAITING],
     )
     my_pending_count = my_unpaid_fees.count()
     my_overdue_count = my_unpaid_fees.filter(
@@ -247,22 +248,48 @@ def security_dashboard(request):
 
 
 @role_required(User.Role.ADMIN)
+def batch_list(request):
+    """Warden view to create and list student batches."""
+    form = BatchForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        batch = form.save()
+        messages.success(request, f'Batch "{batch.name}" created.')
+        return redirect('accounts:batch_list')
+
+    batches = Batch.objects.annotate(
+        student_count=Count(
+            'students',
+            filter=Q(
+                students__role=User.Role.RESIDENT,
+                students__approval_status=User.ApprovalStatus.APPROVED,
+            ),
+        )
+    )
+    return render(
+        request,
+        'accounts/batch_list.html',
+        {'form': form, 'batches': batches},
+    )
+
+
+@role_required(User.Role.ADMIN)
 def pending_requests(request):
     """Warden view showing self sign-ups waiting for approval."""
     pending_users = User.objects.filter(
         approval_status=User.ApprovalStatus.PENDING
     ).order_by('date_joined')
+    batches = Batch.objects.all()
     return render(
         request,
         'accounts/pending_requests.html',
-        {'pending_users': pending_users},
+        {'pending_users': pending_users, 'batches': batches},
     )
 
 
 @role_required(User.Role.ADMIN)
 @require_POST
 def approve_request(request, pk):
-    """Approve a pending sign-up without ever granting staff or superuser access."""
+    """Approve a pending sign-up (and optionally assign a batch for Students)."""
     target_user = get_object_or_404(
         User,
         pk=pk,
@@ -272,12 +299,20 @@ def approve_request(request, pk):
     target_user.is_active = True
     target_user.is_staff = False
     target_user.is_superuser = False
-    target_user.save(
-        update_fields=['approval_status', 'is_active', 'is_staff', 'is_superuser']
-    )
+    update_fields = ['approval_status', 'is_active', 'is_staff', 'is_superuser']
+
+    batch_id = request.POST.get('batch', '').strip()
+    if target_user.is_resident and batch_id.isdigit():
+        selected_batch = Batch.objects.filter(pk=int(batch_id)).first()
+        if selected_batch:
+            target_user.batch = selected_batch
+            update_fields.append('batch')
+
+    target_user.save(update_fields=update_fields)
+    batch_note = f' (Batch: {target_user.batch.name})' if target_user.batch else ''
     messages.success(
         request,
-        f'Approved {target_user.display_name} ({target_user.get_role_display()}). '
+        f'Approved {target_user.display_name} ({target_user.get_role_display()}){batch_note}. '
         'They can now log in.',
     )
     return redirect('accounts:pending_requests')
@@ -310,16 +345,22 @@ def reject_request(request, pk):
 def user_list(request):
     """Warden view to list, filter, and search approved/existing accounts."""
     role_filter = request.GET.get('role', '').strip().upper()
+    batch_filter = request.GET.get('batch', '').strip()
     query = request.GET.get('q', '').strip()
 
     users = User.objects.exclude(
         approval_status=User.ApprovalStatus.PENDING
-    ).order_by('role', 'username')
+    ).select_related('batch').order_by('role', 'username')
 
     if role_filter in User.Role.values:
         users = users.filter(role=role_filter)
     else:
         role_filter = ''
+
+    if batch_filter.isdigit():
+        users = users.filter(batch_id=int(batch_filter))
+    else:
+        batch_filter = ''
 
     if query:
         users = users.filter(
@@ -332,6 +373,8 @@ def user_list(request):
     context = {
         'users': users,
         'role_filter': role_filter,
+        'batch_filter': batch_filter,
+        'batches': Batch.objects.all(),
         'query': query,
         'role_choices': User.Role.choices,
     }

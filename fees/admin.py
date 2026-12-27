@@ -14,13 +14,16 @@ class FeeAdmin(admin.ModelAdmin):
         'late_fine',
         'due_date',
         'status',
+        'payment_method',
+        'payment_reference',
         'receipt_number',
     )
-    list_filter = ('status', 'year', 'month')
+    list_filter = ('status', 'payment_method', 'year', 'month')
     search_fields = (
         'resident__username',
         'resident__first_name',
         'resident__phone',
         'room__room_number',
+        'payment_reference',
         'receipt_number',
     )

@@ -24,7 +24,12 @@ class Fee(models.Model):
 
     class Status(models.TextChoices):
         PENDING = 'PENDING', 'Pending'
+        WAITING = 'WAITING', 'Waiting for verification'
         PAID = 'PAID', 'Paid'
+
+    class PaymentMethod(models.TextChoices):
+        UPI = 'UPI', 'UPI'
+        BANK_TRANSFER = 'BANK_TRANSFER', 'Bank Transfer'
 
     resident = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -75,6 +80,19 @@ class Fee(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
     )
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PaymentMethod.choices,
+        blank=True,
+    )
+    payment_reference = models.CharField(
+        max_length=60,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text='Made-up payment reference number submitted by the student.',
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     receipt_number = models.CharField(
         max_length=25,
@@ -121,22 +139,28 @@ class Fee(models.Model):
         return self.status == self.Status.PAID
 
     @property
+    def is_waiting(self):
+        return self.status == self.Status.WAITING
+
+    @property
     def is_overdue(self):
         return not self.is_paid and timezone.localdate() > self.due_date
 
     @property
     def display_status(self):
-        """Return Paid, Overdue, or Pending based on payment status and due date."""
+        """Return Paid, Waiting for verification, Overdue, or Pending."""
         if self.is_paid:
             return 'Paid'
+        if self.is_waiting:
+            return 'Waiting for verification'
         if self.is_overdue:
             return 'Overdue'
         return 'Pending'
 
     @property
     def current_late_fine(self):
-        """Fine shown on screen: locked snapshot if paid, else live if overdue."""
-        if self.is_paid:
+        """Fine shown on screen: locked snapshot if paid/waiting, else live if overdue."""
+        if self.is_paid or self.is_waiting:
             return self.fine_charged
         if self.is_overdue:
             return self.late_fine
@@ -144,8 +168,8 @@ class Fee(models.Model):
 
     @property
     def total_due(self):
-        """Total amount paid (if settled) or currently payable (rent + applicable fine)."""
-        if self.is_paid:
+        """Total paid (if settled/waiting snapshot) or currently payable."""
+        if self.is_paid or self.is_waiting:
             return self.total_paid
         return self.base_amount + self.current_late_fine
 

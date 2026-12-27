@@ -10,6 +10,7 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a href="{% url 'fees:single_fee_create' %}" class="btn btn-outline-primary">+ Add Single Fee</a>
+        <a href="{% url 'fees:batch_fees' %}" class="btn btn-success">Create Batch Fees</a>
         <a href="{% url 'fees:generate_monthly_fees' %}" class="btn btn-primary">+ Create Monthly Fees</a>
     </div>
 </div>
@@ -90,6 +91,12 @@
 
 <!-- Paid / Pending Tabs -->
 <div class="card content-card">
+    {% if waiting_count > 0 %}
+        <div class="alert alert-info py-2 small mb-4">
+            <strong>{{ waiting_count }} payment(s)</strong> waiting for your verification in the <strong>Pending</strong> tab below.
+        </div>
+    {% endif %}
+
     <div class="card-header bg-white pt-3 pb-0 px-3 border-bottom-0">
         <ul class="nav nav-tabs" id="feeTabs" role="tablist">
             <li class="nav-item" role="presentation">
@@ -153,11 +160,12 @@
                             <th>Due Date</th>
                             <th>Payment Date</th>
                             <th>Status</th>
+                            <th class="text-end">Action</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for fee in pending_fees %}
-                            <tr {% if fee.is_overdue %}class="table-danger bg-opacity-25"{% endif %}>
+                            <tr {% if fee.is_waiting %}class="table-info bg-opacity-25"{% elif fee.is_overdue %}class="table-danger bg-opacity-25"{% endif %}>
                                 <td>
                                     <div class="fw-medium">{{ fee.resident.display_name }}</div>
                                     <div class="small text-muted">@{{ fee.resident.username }}</div>
@@ -173,18 +181,43 @@
                                     {% endif %}
                                 </td>
                                 <td>{{ fee.due_date|date:"d M Y" }}</td>
-                                <td class="text-muted small">Not paid yet</td>
+                                <td class="text-muted small">
+                                    {% if fee.is_waiting %}
+                                        <div>Submitted {{ fee.submitted_at|date:"d M, h:i A" }}</div>
+                                        <div>{{ fee.get_payment_method_display }}: <code>{{ fee.payment_reference }}</code></div>
+                                    {% else %}
+                                        Not paid yet
+                                    {% endif %}
+                                </td>
                                 <td>
-                                    {% if fee.is_overdue %}
+                                    {% if fee.is_waiting %}
+                                        <span class="badge bg-info text-dark">Waiting for verification</span>
+                                    {% elif fee.is_overdue %}
                                         <span class="badge bg-danger">Overdue</span>
                                     {% else %}
                                         <span class="badge bg-warning text-dark">Pending</span>
                                     {% endif %}
                                 </td>
+                                <td class="text-end">
+                                    {% if fee.is_waiting %}
+                                        <div class="d-inline-flex gap-1">
+                                            <form method="post" action="{% url 'fees:approve_fee' fee.pk %}" class="m-0">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                                            </form>
+                                            <form method="post" action="{% url 'fees:reject_fee' fee.pk %}" class="m-0">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
+                                            </form>
+                                        </div>
+                                    {% else %}
+                                        <span class="text-muted small">&mdash;</span>
+                                    {% endif %}
+                                </td>
                             </tr>
                         {% empty %}
                             <tr>
-                                <td colspan="7" class="text-center py-5">
+                                <td colspan="8" class="text-center py-5">
                                     <p class="text-muted mb-2">
                                         {% if query or month_filter or year_filter or status_filter == 'overdue' %}
                                             No pending fees match your filter.
@@ -203,7 +236,7 @@
                         <tfoot class="table-light fw-bold">
                             <tr>
                                 <td colspan="3">Total Pending ({{ pending_fees|length }} bill{{ pending_fees|length|pluralize }})</td>
-                                <td colspan="4" class="text-danger">&#8377;{{ pending_tab_total }}</td>
+                                <td colspan="5" class="text-danger">&#8377;{{ pending_tab_total }}</td>
                             </tr>
                         </tfoot>
                     {% endif %}

@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import User
+from .models import Batch, User
 
 
 class AccountsModuleTests(TestCase):
@@ -436,6 +436,74 @@ class AccountsModuleTests(TestCase):
         # Reset link returns to everyone.
         reset_resp = self.client.get(reverse('accounts:user_list'))
         self.assertEqual(len(reset_resp.context['users']), 3)
+
+    def test_warden_creates_batches_and_assigns_on_approval_and_edit(self):
+        self.client.force_login(self.admin)
+
+        # Create batches (duplicate blocked case-insensitively).
+        r1 = self.client.post(reverse('accounts:batch_list'), {'name': '2025 Batch'})
+        self.assertRedirects(r1, reverse('accounts:batch_list'))
+        r2 = self.client.post(reverse('accounts:batch_list'), {'name': '2026 Batch'})
+        self.assertRedirects(r2, reverse('accounts:batch_list'))
+        dup = self.client.post(reverse('accounts:batch_list'), {'name': '2025 batch'})
+        self.assertEqual(dup.status_code, 200)
+        self.assertContains(dup, 'already exists')
+
+        b2025 = Batch.objects.get(name='2025 Batch')
+        b2026 = Batch.objects.get(name='2026 Batch')
+
+        # Assign batch when approving a pending student.
+        pending = User.objects.create_user(
+            username='9444411111',
+            phone='9444411111',
+            password='SafePass@2026',
+            first_name='Neha',
+            last_name='Singh',
+            role=User.Role.RESIDENT,
+            is_active=False,
+            approval_status=User.ApprovalStatus.PENDING,
+        )
+        self.client.post(
+            reverse('accounts:approve_request', args=[pending.pk]),
+            {'batch': b2026.pk},
+        )
+        pending.refresh_from_db()
+        self.assertEqual(pending.batch, b2026)
+
+        # Assign/change batch for an existing student.
+        self.client.post(
+            reverse('accounts:user_edit', args=[self.resident.pk]),
+            {
+                'full_name': 'Ravi Kumar',
+                'phone': '9876543210',
+                'email': '',
+                'parent_name': 'Suresh Kumar',
+                'batch': b2025.pk,
+                'is_active': 'on',
+            },
+        )
+        self.resident.refresh_from_db()
+        self.assertEqual(self.resident.batch, b2025)
+
+        # People batch filter returns strictly students in that batch.
+        filtered = self.client.get(reverse('accounts:user_list') + f'?batch={b2025.pk}')
+        self.assertEqual(list(filtered.context['users']), [self.resident])
+
+        # Students and Security cannot access Batches or change their own batch.
+        self.client.force_login(self.resident)
+        self.assertEqual(self.client.get(reverse('accounts:batch_list')).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse('accounts:user_edit', args=[self.resident.pk]),
+                {'batch': b2026.pk},
+            ).status_code,
+            403,
+        )
+        self.resident.refresh_from_db()
+        self.assertEqual(self.resident.batch, b2025)
+
+        self.client.force_login(self.security)
+        self.assertEqual(self.client.get(reverse('accounts:batch_list')).status_code, 403)
 
     def test_warden_can_reset_student_password_once(self):
         self.client.force_login(self.admin)

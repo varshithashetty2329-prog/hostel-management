@@ -167,7 +167,9 @@
                                 {% endif %}
                             </td>
                             <td>
-                                {% if fee.is_overdue %}
+                                {% if fee.is_waiting %}
+                                    <span class="badge bg-info text-dark">Waiting for verification</span>
+                                {% elif fee.is_overdue %}
                                     <span class="badge bg-danger">Overdue</span>
                                 {% else %}
                                     <span class="badge bg-warning text-dark">Pending</span>

@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import Batch, User
 from rooms.models import Allotment, Room
 
 from .models import Fee
@@ -125,7 +125,7 @@ class FeesModuleTests(TestCase):
         self.assertContains(r2, 'cannot be billed twice')
         self.assertEqual(Fee.objects.filter(resident=self.s1, month=10, year=2026).count(), 1)
 
-    def test_student_pay_on_time_no_fine_and_creates_printable_receipt(self):
+    def test_student_pay_on_time_waiting_then_warden_approves_receipt(self):
         due = timezone.localdate() + timedelta(days=5)
         fee = Fee.objects.create(
             resident=self.s1,
@@ -137,27 +137,112 @@ class FeesModuleTests(TestCase):
             late_fine=Decimal('250.00'),
         )
         self.client.force_login(self.s1)
-        resp = self.client.post(reverse('fees:pay_fee', args=[fee.pk]), follow=True)
-        self.assertRedirects(resp, reverse('fees:receipt', args=[fee.pk]))
+
+        # GET opens Hostel Fee Payment page with demo details (no card/PIN/OTP).
+        pay_page = self.client.get(reverse('fees:pay_fee', args=[fee.pk]))
+        self.assertEqual(pay_page.status_code, 200)
+        self.assertContains(pay_page, 'Hostel Fee Payment')
+        self.assertContains(pay_page, 'Demo Hostel')
+        self.assertContains(pay_page, 'DEMO-0000')
+        self.assertContains(pay_page, 'DEMO0000000')
+        self.assertContains(pay_page, 'UPI')
+        self.assertContains(pay_page, 'Bank Transfer')
+        self.assertNotContains(pay_page, 'name="card_number"')
+        self.assertNotContains(pay_page, 'name="otp"')
+        self.assertNotContains(pay_page, 'name="pin"')
+
+        # Student submits payment reference -> Waiting for verification.
+        submit_resp = self.client.post(
+            reverse('fees:pay_fee', args=[fee.pk]),
+            {'payment_method': Fee.PaymentMethod.UPI, 'payment_reference': 'DEMO-UTR-1001'},
+            follow=True,
+        )
+        self.assertRedirects(submit_resp, reverse('fees:my_fees'))
+        self.assertContains(submit_resp, 'Waiting for verification')
+        fee.refresh_from_db()
+        self.assertTrue(fee.is_waiting)
+        self.assertEqual(fee.payment_method, Fee.PaymentMethod.UPI)
+        self.assertEqual(fee.payment_reference, 'DEMO-UTR-1001')
+        self.assertIsNone(fee.receipt_number)
+
+        # Warden approves -> marks Paid and creates printable receipt.
+        self.client.force_login(self.warden)
+        approve_resp = self.client.post(reverse('fees:approve_fee', args=[fee.pk]), follow=True)
+        self.assertRedirects(approve_resp, reverse('fees:receipt', args=[fee.pk]))
         fee.refresh_from_db()
         self.assertTrue(fee.is_paid)
         self.assertEqual(fee.fine_charged, Decimal('0.00'))
         self.assertEqual(fee.total_paid, Decimal('6000.00'))
         self.assertIsNotNone(fee.receipt_number)
-        self.assertContains(resp, fee.receipt_number)
-        self.assertContains(resp, 'Simulated Payment')
-        self.assertContains(resp, 'Print Receipt')
+        self.assertContains(approve_resp, fee.receipt_number)
+        self.assertContains(approve_resp, 'DEMO-UTR-1001')
+        self.assertContains(approve_resp, 'UPI')
+        self.assertContains(approve_resp, 'Print Receipt')
 
-        # Paying the same fee again must not overwrite paid_at or receipt number.
+        # Re-submitting or re-approving does not overwrite receipt.
         old_paid_at = fee.paid_at
         old_receipt = fee.receipt_number
-        resp_again = self.client.post(reverse('fees:pay_fee', args=[fee.pk]), follow=True)
+        self.client.force_login(self.s1)
+        resp_again = self.client.post(
+            reverse('fees:pay_fee', args=[fee.pk]),
+            {'payment_method': Fee.PaymentMethod.UPI, 'payment_reference': 'DEMO-UTR-9999'},
+            follow=True,
+        )
         self.assertContains(resp_again, 'already paid')
         fee.refresh_from_db()
         self.assertEqual(fee.paid_at, old_paid_at)
         self.assertEqual(fee.receipt_number, old_receipt)
 
-    def test_overdue_fee_charges_late_fine_when_paid(self):
+    def test_duplicate_reference_number_blocked_and_warden_reject_resets_pending(self):
+        due = timezone.localdate() + timedelta(days=5)
+        f1 = Fee.objects.create(
+            resident=self.s1,
+            room=self.room,
+            month=11,
+            year=2026,
+            base_amount=Decimal('6000.00'),
+            due_date=due,
+        )
+        f2 = Fee.objects.create(
+            resident=self.s2,
+            room=self.room,
+            month=11,
+            year=2026,
+            base_amount=Decimal('6000.00'),
+            due_date=due,
+        )
+        self.client.force_login(self.s1)
+        self.client.post(
+            reverse('fees:pay_fee', args=[f1.pk]),
+            {'payment_method': Fee.PaymentMethod.BANK_TRANSFER, 'payment_reference': 'DEMO-REF-777'},
+        )
+
+        # Student 2 tries the same reference number (even different case) -> blocked!
+        self.client.force_login(self.s2)
+        dup_resp = self.client.post(
+            reverse('fees:pay_fee', args=[f2.pk]),
+            {'payment_method': Fee.PaymentMethod.UPI, 'payment_reference': 'demo-ref-777'},
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertContains(dup_resp, 'already been used')
+        f2.refresh_from_db()
+        self.assertEqual(f2.status, Fee.Status.PENDING)
+
+        # Student cannot approve or reject their own fee.
+        self.client.force_login(self.s1)
+        self.assertEqual(self.client.post(reverse('fees:approve_fee', args=[f1.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('fees:reject_fee', args=[f1.pk])).status_code, 403)
+
+        # Warden rejects f1 -> resets back to Pending and clears reference.
+        self.client.force_login(self.warden)
+        reject_resp = self.client.post(reverse('fees:reject_fee', args=[f1.pk]), follow=True)
+        self.assertContains(reject_resp, 'back to Pending')
+        f1.refresh_from_db()
+        self.assertEqual(f1.status, Fee.Status.PENDING)
+        self.assertIsNone(f1.payment_reference)
+        self.assertEqual(f1.payment_method, '')
+
+    def test_overdue_fee_charges_late_fine_when_submitted_and_approved(self):
         past_due = timezone.localdate() - timedelta(days=3)
         fee = Fee.objects.create(
             resident=self.s1,
@@ -173,8 +258,14 @@ class FeesModuleTests(TestCase):
         self.assertEqual(fee.total_due, Decimal('6300.00'))
 
         self.client.force_login(self.s1)
-        self.client.post(reverse('fees:pay_fee', args=[fee.pk]))
+        self.client.post(
+            reverse('fees:pay_fee', args=[fee.pk]),
+            {'payment_method': Fee.PaymentMethod.UPI, 'payment_reference': 'DEMO-LATE-01'},
+        )
+        self.client.force_login(self.warden)
+        self.client.post(reverse('fees:approve_fee', args=[fee.pk]))
         fee.refresh_from_db()
+        self.assertTrue(fee.is_paid)
         self.assertEqual(fee.fine_charged, Decimal('300.00'))
         self.assertEqual(fee.total_paid, Decimal('6300.00'))
 
@@ -401,13 +492,21 @@ class FeesModuleTests(TestCase):
         dec_fee = Fee.objects.get(resident=student, month=12, year=2026)
         nov_fee = Fee.objects.get(resident=student, month=11, year=2026)
 
-        # 8. Student pays December fee (on time); November stays overdue.
+        # 8. Student submits December fee payment -> Waiting; Warden approves -> Paid.
         self.client.force_login(student)
-        pay_resp = self.client.post(reverse('fees:pay_fee', args=[dec_fee.pk]), follow=True)
-        self.assertRedirects(pay_resp, reverse('fees:receipt', args=[dec_fee.pk]))
+        pay_resp = self.client.post(
+            reverse('fees:pay_fee', args=[dec_fee.pk]),
+            {'payment_method': Fee.PaymentMethod.UPI, 'payment_reference': 'DEMO-FLOW-12'},
+            follow=True,
+        )
+        self.assertRedirects(pay_resp, reverse('fees:my_fees'))
+        self.assertContains(pay_resp, 'Waiting for verification')
+
+        self.client.force_login(self.warden)
+        approve_resp = self.client.post(reverse('fees:approve_fee', args=[dec_fee.pk]), follow=True)
+        self.assertRedirects(approve_resp, reverse('fees:receipt', args=[dec_fee.pk]))
 
         # 9. Warden checks Paid and Pending tabs.
-        self.client.force_login(self.warden)
         fees_page = self.client.get(reverse('fees:fee_list'))
         self.assertIn(dec_fee, fees_page.context['paid_fees'])
         self.assertIn(nov_fee, fees_page.context['pending_fees'])
@@ -420,3 +519,110 @@ class FeesModuleTests(TestCase):
         filtered = self.client.get(reverse('fees:fee_list') + '?q=Ananya')
         self.assertEqual(filtered.context['paid_total'], Decimal('7500.00'))
         self.assertEqual(filtered.context['overdue_total'], Decimal('7700.00'))
+
+    def test_create_batch_fees_skips_ineligible_with_reasons_and_preserves_old_fees(self):
+        b2025 = Batch.objects.create(name='2025 Batch')
+        b2026 = Batch.objects.create(name='2026 Batch')
+
+        # s1 (has room) and s_no_room (no room) in 2025 Batch.
+        self.s1.batch = b2025
+        self.s1.save(update_fields=['batch'])
+        self.s_no_room.batch = b2025
+        self.s_no_room.save(update_fields=['batch'])
+
+        # Pending student in 2025 Batch.
+        s_pending = User.objects.create_user(
+            username='9000022222',
+            phone='9000022222',
+            password='SafePass@2026',
+            first_name='Pending',
+            last_name='One',
+            role=User.Role.RESIDENT,
+            batch=b2025,
+            is_active=False,
+            approval_status=User.ApprovalStatus.PENDING,
+        )
+        # Turned-off student in 2025 Batch.
+        s_inactive = User.objects.create_user(
+            username='9000033333',
+            phone='9000033333',
+            password='SafePass@2026',
+            first_name='Inactive',
+            last_name='One',
+            role=User.Role.RESIDENT,
+            batch=b2025,
+            is_active=False,
+            approval_status=User.ApprovalStatus.APPROVED,
+        )
+        # Student in 2026 Batch (must NOT be billed when billing 2025 Batch).
+        self.s2.batch = b2026
+        self.s2.save(update_fields=['batch'])
+
+        # Existing old fee record must stay untouched.
+        due = timezone.localdate() + timedelta(days=10)
+        old_fee = Fee.objects.create(
+            resident=self.s1,
+            room=self.room,
+            month=9,
+            year=2026,
+            base_amount=Decimal('5500.00'),
+            due_date=due,
+            status=Fee.Status.PAID,
+            total_paid=Decimal('5500.00'),
+            paid_at=timezone.now(),
+            receipt_number='RCP-2026-0099',
+            transaction_ref='SIM-20260901-0099',
+        )
+
+        # Student & Security cannot access Create Batch Fees.
+        self.client.force_login(self.s1)
+        self.assertEqual(self.client.get(reverse('fees:batch_fees')).status_code, 403)
+        self.client.force_login(self.security)
+        self.assertEqual(self.client.get(reverse('fees:batch_fees')).status_code, 403)
+
+        # Warden creates December 2026 fees for 2025 Batch.
+        self.client.force_login(self.warden)
+        resp = self.client.post(
+            reverse('fees:batch_fees'),
+            {
+                'batch': b2025.pk,
+                'month': 12,
+                'year': 2026,
+                'due_date': due.isoformat(),
+                'late_fine': '150.00',
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        result = resp.context['result']
+        self.assertEqual(len(result['created_items']), 1)
+        self.assertEqual(result['created_items'][0].resident, self.s1)
+        self.assertEqual(result['created_items'][0].base_amount, Decimal('6000.00'))
+
+        # Verify skipped reasons.
+        reasons = {item['student'].pk: item['reason'] for item in result['skipped_items']}
+        self.assertEqual(reasons[self.s_no_room.pk], 'no room')
+        self.assertEqual(reasons[s_pending.pk], 'not approved')
+        self.assertEqual(reasons[s_inactive.pk], 'account turned off')
+
+        # 2026 Batch student was NOT billed.
+        self.assertFalse(Fee.objects.filter(resident=self.s2, month=12, year=2026).exists())
+
+        # Running again skips s1 as already billed.
+        resp2 = self.client.post(
+            reverse('fees:batch_fees'),
+            {
+                'batch': b2025.pk,
+                'month': 12,
+                'year': 2026,
+                'due_date': due.isoformat(),
+                'late_fine': '150.00',
+            },
+        )
+        reasons2 = {item['student'].pk: item['reason'] for item in resp2.context['result']['skipped_items']}
+        self.assertEqual(len(resp2.context['result']['created_items']), 0)
+        self.assertEqual(reasons2[self.s1.pk], 'already has a fee for this month')
+
+        # Old fee record untouched.
+        old_fee.refresh_from_db()
+        self.assertEqual(old_fee.base_amount, Decimal('5500.00'))
+        self.assertEqual(old_fee.status, Fee.Status.PAID)

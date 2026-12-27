@@ -46,9 +46,13 @@
                     </div>
                     <div class="col-6">
                         <div class="text-muted">Reference ID</div>
-                        <code>{{ fee.transaction_ref }}</code>
+                        <code>{{ fee.payment_reference|default:fee.transaction_ref }}</code>
                     </div>
                     <div class="col-6 text-sm-end">
+                        <div class="text-muted">Payment Method</div>
+                        <div>{{ fee.get_payment_method_display|default:"Simulated" }}</div>
+                    </div>
+                    <div class="col-6">
                         <div class="text-muted">Due Date</div>
                         <div>{{ fee.due_date|date:"d M Y" }}</div>
                     </div>

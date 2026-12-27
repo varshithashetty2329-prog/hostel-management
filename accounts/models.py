@@ -2,6 +2,20 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 
+class Batch(models.Model):
+    """Represents a student batch (for example, '2025 Batch', '2026 Batch')."""
+
+    name = models.CharField(max_length=60, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name_plural = 'batches'
+
+    def __str__(self):
+        return self.name
+
+
 class User(AbstractUser):
     """
     Custom User model for the Hostel/PG Management System.
@@ -41,6 +55,14 @@ class User(AbstractUser):
         max_length=15,
         blank=True,
         help_text='Emergency contact number (used for residents).',
+    )
+    batch = models.ForeignKey(
+        Batch,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='students',
+        help_text='Student batch (assigned by Warden).',
     )
 
     def save(self, *args, **kwargs):

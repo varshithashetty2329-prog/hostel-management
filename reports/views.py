@@ -57,7 +57,9 @@ def report_summary(request):
 
     paid_fees = fees_qs.filter(status=Fee.Status.PAID)
     unpaid_fees = list(
-        fees_qs.filter(status=Fee.Status.PENDING).order_by('due_date', 'resident__first_name')
+        fees_qs.filter(
+            status__in=[Fee.Status.PENDING, Fee.Status.WAITING]
+        ).order_by('due_date', 'resident__first_name')
     )
 
     fees_collected = sum((f.total_paid for f in paid_fees), Decimal('0.00'))

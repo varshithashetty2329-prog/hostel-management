@@ -1,7 +1,13 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User
+from .models import Batch, User
+
+
+@admin.register(Batch)
+class BatchAdmin(admin.ModelAdmin):
+    list_display = ('name', 'created_at')
+    search_fields = ('name',)
 
 
 @admin.register(User)
@@ -23,12 +29,12 @@ class CustomUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
         (
             'Hostel Profile',
-            {'fields': ('role', 'approval_status', 'phone', 'parent_name', 'guardian_phone')},
+            {'fields': ('role', 'approval_status', 'batch', 'phone', 'parent_name', 'guardian_phone')},
         ),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
         (
             'Hostel Profile',
-            {'fields': ('role', 'approval_status', 'phone', 'parent_name', 'guardian_phone')},
+            {'fields': ('role', 'approval_status', 'batch', 'phone', 'parent_name', 'guardian_phone')},
         ),
     )

@@ -68,6 +68,11 @@
                         <td>
                             {% if fee.is_paid %}
                                 <span class="badge bg-success">Paid</span>
+                            {% elif fee.is_waiting %}
+                                <span class="badge bg-info text-dark">Waiting for verification</span>
+                                <div class="small text-muted mt-1">
+                                    {{ fee.get_payment_method_display }}: <code>{{ fee.payment_reference }}</code>
+                                </div>
                             {% elif fee.is_overdue %}
                                 <span class="badge bg-danger">Overdue</span>
                             {% else %}
@@ -79,13 +84,12 @@
                                 <a href="{% url 'fees:receipt' fee.pk %}" class="btn btn-sm btn-outline-primary">
                                     View Receipt
                                 </a>
+                            {% elif fee.is_waiting %}
+                                <span class="small text-muted">Under review</span>
                             {% else %}
-                                <form method="post" action="{% url 'fees:pay_fee' fee.pk %}" class="m-0">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-sm btn-success">
-                                        Pay Now
-                                    </button>
-                                </form>
+                                <a href="{% url 'fees:pay_fee' fee.pk %}" class="btn btn-sm btn-success">
+                                    Pay Now
+                                </a>
                             {% endif %}
                         </td>
                     </tr>

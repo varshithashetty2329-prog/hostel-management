@@ -12,7 +12,12 @@ from accounts.decorators import role_required
 from accounts.models import User
 from rooms.models import Allotment
 
-from .forms import GenerateMonthlyFeesForm, SingleFeeForm
+from .forms import (
+    BatchFeesForm,
+    FeePaymentSubmitForm,
+    GenerateMonthlyFeesForm,
+    SingleFeeForm,
+)
 from .models import MONTH_CHOICES, Fee
 
 
@@ -54,14 +59,18 @@ def fee_list(request):
 
     paid_fees = list(base_qs.filter(status=Fee.Status.PAID).order_by('-paid_at', '-id'))
     all_unpaid = list(
-        base_qs.filter(status=Fee.Status.PENDING).order_by('due_date', 'resident__first_name')
+        base_qs.filter(
+            status__in=[Fee.Status.WAITING, Fee.Status.PENDING]
+        ).order_by('-status', 'due_date', 'resident__first_name')
     )
+    waiting_fees = [f for f in all_unpaid if f.is_waiting]
     overdue_fees = [f for f in all_unpaid if f.due_date < today]
     not_overdue_fees = [f for f in all_unpaid if f.due_date >= today]
 
     paid_count = len(paid_fees)
     paid_total = sum((f.total_paid for f in paid_fees), Decimal('0.00'))
 
+    waiting_count = len(waiting_fees)
     unpaid_count = len(all_unpaid)
     unpaid_total = sum((f.total_due for f in all_unpaid), Decimal('0.00'))
 
@@ -111,6 +120,7 @@ def fee_list(request):
         'available_years': available_years,
         'paid_count': paid_count,
         'paid_total': paid_total,
+        'waiting_count': waiting_count,
         'unpaid_count': unpaid_count,
         'unpaid_total': unpaid_total,
         'pending_count': pending_count,
@@ -119,6 +129,111 @@ def fee_list(request):
         'overdue_total': overdue_total,
     }
     return render(request, 'fees/fee_list.html', context)
+
+
+@role_required(User.Role.ADMIN)
+def create_batch_fees(request):
+    """
+    Create monthly fees for all approved, active students in the chosen batch who have a room.
+    Skips ineligible or already-billed students and reports the exact reason for each skip.
+    Never modifies existing fee records.
+    """
+    form = BatchFeesForm(request.POST or None)
+    has_batches = form.fields['batch'].queryset.exists()
+    result = None
+
+    if request.method == 'POST' and form.is_valid():
+        batch = form.cleaned_data['batch']
+        month = form.cleaned_data['month']
+        year = form.cleaned_data['year']
+        due_date = form.cleaned_data['due_date']
+        late_fine = form.cleaned_data['late_fine']
+        month_label = f'{calendar.month_name[month]} {year}'
+
+        students = list(
+            User.objects.filter(
+                role=User.Role.RESIDENT,
+                batch=batch,
+            ).order_by('first_name', 'username')
+        )
+        student_ids = [s.pk for s in students]
+
+        allotment_map = {
+            a.resident_id: a
+            for a in Allotment.objects.filter(
+                is_active=True,
+                resident_id__in=student_ids,
+            ).select_related('room')
+        }
+        existing_fee_ids = set(
+            Fee.objects.filter(
+                month=month,
+                year=year,
+                resident_id__in=student_ids,
+            ).values_list('resident_id', flat=True)
+        )
+
+        created_items = []
+        skipped_items = []
+
+        with transaction.atomic():
+            for student in students:
+                if student.approval_status != User.ApprovalStatus.APPROVED:
+                    skipped_items.append(
+                        {'student': student, 'reason': 'not approved'}
+                    )
+                    continue
+
+                if not student.is_active:
+                    skipped_items.append(
+                        {'student': student, 'reason': 'account turned off'}
+                    )
+                    continue
+
+                allotment = allotment_map.get(student.pk)
+                if allotment is None:
+                    skipped_items.append(
+                        {'student': student, 'reason': 'no room'}
+                    )
+                    continue
+
+                if student.pk in existing_fee_ids:
+                    skipped_items.append(
+                        {'student': student, 'reason': 'already has a fee for this month'}
+                    )
+                    continue
+
+                fee = Fee.objects.create(
+                    resident=student,
+                    room=allotment.room,
+                    month=month,
+                    year=year,
+                    base_amount=allotment.room.monthly_rent,
+                    due_date=due_date,
+                    late_fine=late_fine,
+                    status=Fee.Status.PENDING,
+                )
+                created_items.append(fee)
+
+        result = {
+            'batch': batch,
+            'month_label': month_label,
+            'due_date': due_date,
+            'late_fine': late_fine,
+            'created_items': created_items,
+            'skipped_items': skipped_items,
+        }
+        messages.success(
+            request,
+            f'Created {len(created_items)} fee(s) for {batch.name} ({month_label}). '
+            f'Skipped {len(skipped_items)}.',
+        )
+
+    return render(
+        request,
+        'fees/batch_fees.html',
+        {'form': form, 'has_batches': has_batches, 'result': result},
+    )
 
 
 @role_required(User.Role.ADMIN)
@@ -268,49 +383,138 @@ def my_fees(request):
 
 
 @role_required(User.Role.RESIDENT)
-@require_POST
 def pay_fee(request, pk):
     """
-    Simulated "Pay Now" action for a Student (no real payment or card details).
-    - Strictly checks ownership (`resident=request.user`).
-    - Conditional atomic UPDATE ensures the same month can never be paid twice
-      even if the button is double-clicked.
+    Hostel Fee Payment page (GET shows details & form; POST submits reference).
+    - Uses made-up Demo Hostel account details.
+    - Only asks for UPI / Bank Transfer + reference number (no card/PIN/OTP).
+    - Saves status as "Waiting for verification" until Warden approves or rejects.
     """
-    fee = get_object_or_404(Fee, pk=pk, resident=request.user)
+    fee = get_object_or_404(
+        Fee.objects.select_related('resident', 'room'),
+        pk=pk,
+        resident=request.user,
+    )
     if fee.is_paid:
         messages.info(request, f'{fee.month_label} is already paid.')
         return redirect('fees:receipt', pk=fee.pk)
+    if fee.is_waiting:
+        messages.info(
+            request,
+            f'{fee.month_label} is already waiting for Warden verification.',
+        )
+        return redirect('fees:my_fees')
+
+    form = FeePaymentSubmitForm(request.POST or None, fee_id=fee.pk)
+    if request.method == 'POST' and form.is_valid():
+        now = timezone.now()
+        today = timezone.localdate()
+        fine_charged = fee.late_fine if today > fee.due_date else Decimal('0.00')
+        total_paid = fee.base_amount + fine_charged
+        payment_method = form.cleaned_data['payment_method']
+        payment_reference = form.cleaned_data['payment_reference']
+
+        try:
+            with transaction.atomic():
+                updated_rows = Fee.objects.filter(
+                    pk=fee.pk,
+                    resident=request.user,
+                    status=Fee.Status.PENDING,
+                ).update(
+                    status=Fee.Status.WAITING,
+                    payment_method=payment_method,
+                    payment_reference=payment_reference,
+                    submitted_at=now,
+                    fine_charged=fine_charged,
+                    total_paid=total_paid,
+                )
+        except IntegrityError:
+            form.add_error(
+                'payment_reference',
+                'This reference number has already been used. '
+                'Please enter a different reference number.',
+            )
+        else:
+            if updated_rows == 0:
+                messages.info(request, f'{fee.month_label} has already been submitted.')
+            else:
+                messages.success(
+                    request,
+                    f'Payment details submitted for {fee.month_label}. '
+                    'Status is now Waiting for verification.',
+                )
+            return redirect('fees:my_fees')
+
+    return render(
+        request,
+        'fees/pay_fee.html',
+        {'fee': fee, 'form': form},
+    )
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def approve_fee(request, pk):
+    """Warden approves a waiting payment -> marks Paid and generates the receipt."""
+    fee = get_object_or_404(Fee.objects.select_related('resident'), pk=pk)
+    if not fee.is_waiting:
+        messages.info(request, 'Only payments waiting for verification can be approved.')
+        return redirect('fees:fee_list')
 
     now = timezone.now()
-    today = timezone.localdate()
-    fine_charged = fee.late_fine if today > fee.due_date else Decimal('0.00')
-    total_paid = fee.base_amount + fine_charged
     receipt_number = f'RCP-{now.year}-{fee.pk:04d}'
     transaction_ref = f'SIM-{now.strftime("%Y%m%d")}-{fee.pk:04d}'
 
     with transaction.atomic():
         updated_rows = Fee.objects.filter(
             pk=fee.pk,
-            resident=request.user,
-            status=Fee.Status.PENDING,
+            status=Fee.Status.WAITING,
         ).update(
             status=Fee.Status.PAID,
-            fine_charged=fine_charged,
-            total_paid=total_paid,
             paid_at=now,
             receipt_number=receipt_number,
             transaction_ref=transaction_ref,
         )
 
     if updated_rows == 0:
-        messages.info(request, f'{fee.month_label} has already been paid.')
+        messages.info(request, 'This payment was already processed.')
     else:
         messages.success(
             request,
-            f'Payment successful (simulated)! Receipt {receipt_number} is ready.',
+            f'Approved payment for {fee.resident.display_name} ({fee.month_label}). '
+            f'Receipt {receipt_number} created.',
+        )
+    return redirect('fees:receipt', pk=fee.pk)
+
+
+@role_required(User.Role.ADMIN)
+@require_POST
+def reject_fee(request, pk):
+    """Warden rejects a waiting payment -> resets fee back to Pending."""
+    fee = get_object_or_404(Fee.objects.select_related('resident'), pk=pk)
+    if not fee.is_waiting:
+        messages.info(request, 'Only payments waiting for verification can be rejected.')
+        return redirect('fees:fee_list')
+
+    with transaction.atomic():
+        Fee.objects.filter(
+            pk=fee.pk,
+            status=Fee.Status.WAITING,
+        ).update(
+            status=Fee.Status.PENDING,
+            payment_method='',
+            payment_reference=None,
+            submitted_at=None,
+            fine_charged=Decimal('0.00'),
+            total_paid=Decimal('0.00'),
         )
 
-    return redirect('fees:receipt', pk=fee.pk)
+    messages.info(
+        request,
+        f'Rejected payment for {fee.resident.display_name} ({fee.month_label}). '
+        'Fee is back to Pending.',
+    )
+    return redirect('fees:fee_list')
 
 
 @role_required(User.Role.ADMIN, User.Role.RESIDENT)

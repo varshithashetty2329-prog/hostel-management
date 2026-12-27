@@ -1,0 +1,175 @@
+{% extends 'base.html' %}
+
+{% block title %}Create Batch Fees | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h1 class="h3 fw-bold mb-0">Create Batch Fees</h1>
+                <p class="text-muted small mb-0">
+                    Creates monthly fees for all approved, active students in a batch who have a room.
+                </p>
+            </div>
+            <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary btn-sm">Back to Fees</a>
+        </div>
+
+        {% if not has_batches %}
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <span><strong>No batches yet.</strong> Create a batch first (for example, "2025 Batch").</span>
+                <a href="{% url 'accounts:batch_list' %}" class="btn btn-sm btn-primary">+ Create Batch</a>
+            </div>
+        {% endif %}
+
+        <!-- Batch Fees Form -->
+        <div class="card content-card mb-4">
+            <div class="card-body p-4">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label for="{{ form.batch.id_for_label }}" class="form-label fw-semibold">
+                                {{ form.batch.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.batch }}
+                            {% for error in form.batch.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="{{ form.month.id_for_label }}" class="form-label">
+                                {{ form.month.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.month }}
+                            {% for error in form.month.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="{{ form.year.id_for_label }}" class="form-label">
+                                {{ form.year.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.year }}
+                            {% for error in form.year.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="{{ form.due_date.id_for_label }}" class="form-label">
+                                {{ form.due_date.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.due_date }}
+                            <div class="form-text">{{ form.due_date.help_text }}</div>
+                            {% for error in form.due_date.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="{{ form.late_fine.id_for_label }}" class="form-label">
+                                {{ form.late_fine.label }} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.late_fine }}
+                            <div class="form-text">{{ form.late_fine.help_text }}</div>
+                            {% for error in form.late_fine.errors %}
+                                <div class="text-danger small mt-1">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mt-4">
+                        <button type="submit" class="btn btn-primary px-4" {% if not has_batches %}disabled{% endif %}>
+                            Create Batch Fees
+                        </button>
+                        <a href="{% url 'fees:fee_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Result Summary -->
+        {% if result %}
+            <div class="card content-card mb-4">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0">
+                        Result for {{ result.batch.name }} &mdash; {{ result.month_label }}
+                    </h2>
+                    <div class="d-flex gap-2">
+                        <span class="badge bg-success">Created: {{ result.created_items|length }}</span>
+                        <span class="badge bg-secondary">Skipped: {{ result.skipped_items|length }}</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <h3 class="h6 fw-bold text-success mb-2">
+                        Created Fees ({{ result.created_items|length }})
+                    </h3>
+                    {% if result.created_items %}
+                        <div class="table-responsive mb-4">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Student</th>
+                                        <th>Room</th>
+                                        <th>Amount</th>
+                                        <th>Due Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for fee in result.created_items %}
+                                        <tr>
+                                            <td>{{ fee.resident.label_with_username }}</td>
+                                            <td>Room {{ fee.room.room_number }}</td>
+                                            <td class="fw-semibold">&#8377;{{ fee.base_amount }}</td>
+                                            <td>{{ fee.due_date|date:"d M Y" }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted small mb-4">No new fees were created.</p>
+                    {% endif %}
+
+                    <h3 class="h6 fw-bold text-secondary mb-2">
+                        Skipped Students ({{ result.skipped_items|length }})
+                    </h3>
+                    {% if result.skipped_items %}
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Student</th>
+                                        <th>Reason</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in result.skipped_items %}
+                                        <tr>
+                                            <td>{{ item.student.label_with_username }}</td>
+                                            <td><span class="badge bg-warning-subtle text-dark">{{ item.reason }}</span></td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-success small mb-0">No students were skipped.</p>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap gap-2 mt-4">
+                        <a href="{% url 'fees:fee_list' %}?tab=pending" class="btn btn-primary btn-sm">View Pending Fees</a>
+                        <a href="{% url 'accounts:user_list' %}?role=RESIDENT&amp;batch={{ result.batch.pk }}" class="btn btn-outline-secondary btn-sm">
+                            View {{ result.batch.name }}
+                        </a>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

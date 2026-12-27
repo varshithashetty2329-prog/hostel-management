@@ -6,7 +6,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.forms import UserCreationForm
 from django.db.models import Q
 
-from .models import User
+from .models import Batch, User
 
 
 # Characters that are easy to read aloud or type (no 0/O/1/l/I confusion).
@@ -286,6 +286,32 @@ class SignUpForm(UserCreationForm):
         return user
 
 
+class BatchForm(forms.ModelForm):
+    """Simple form for Warden to create a student batch."""
+
+    class Meta:
+        model = Batch
+        fields = ['name']
+        labels = {'name': 'Batch name'}
+        widgets = {
+            'name': forms.TextInput(
+                attrs={'placeholder': 'e.g. 2025 Batch', 'autofocus': True}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get('name') or '').strip()
+        if not name:
+            raise forms.ValidationError('Please enter a batch name.')
+        if Batch.objects.filter(name__iexact=name).exists():
+            raise forms.ValidationError(f'Batch "{name}" already exists.')
+        return name
+
+
 class StudentEditForm(forms.ModelForm):
     """Simple form for Warden to update an existing Student account."""
 
@@ -323,9 +349,17 @@ class StudentEditForm(forms.ModelForm):
         widget=forms.EmailInput(attrs={'placeholder': 'name@example.com'}),
     )
 
+    batch = forms.ModelChoiceField(
+        queryset=Batch.objects.all(),
+        required=False,
+        empty_label='No batch assigned',
+        label='Batch',
+        help_text='Optional. Used for Create Batch Fees.',
+    )
+
     class Meta:
         model = User
-        fields = ['full_name', 'phone', 'email', 'parent_name', 'is_active']
+        fields = ['full_name', 'phone', 'email', 'parent_name', 'batch', 'is_active']
         labels = {
             'is_active': 'Account is active (student can log in)',
         }

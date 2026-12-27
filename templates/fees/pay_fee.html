@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block title %}Hostel Fee Payment | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-2">
+    <div class="col-lg-6">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 fw-bold mb-0">Hostel Fee Payment</h1>
+                <p class="text-muted small mb-0">{{ fee.month_label }} &middot; Room {{ fee.room.room_number }}</p>
+            </div>
+            <a href="{% url 'fees:my_fees' %}" class="btn btn-outline-secondary btn-sm">Back to My Fees</a>
+        </div>
+
+        <!-- Amount Summary Card -->
+        <div class="card content-card mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Month</span>
+                    <span class="fw-semibold">{{ fee.month_label }}</span>
+                </div>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Monthly Rent</span>
+                    <span>&#8377;{{ fee.base_amount }}</span>
+                </div>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Due Date</span>
+                    <span>{{ fee.due_date|date:"d M Y" }}</span>
+                </div>
+                <div class="d-flex justify-content-between small mb-2">
+                    <span class="text-muted">Late Fine</span>
+                    <span {% if fee.current_late_fine > 0 %}class="text-danger fw-semibold"{% endif %}>
+                        &#8377;{{ fee.current_late_fine }}
+                    </span>
+                </div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Amount to Pay</span>
+                    <span class="h4 fw-bold text-primary mb-0">&#8377;{{ fee.total_due }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Demo Hostel Payment Details -->
+        <div class="card content-card border-info mb-3">
+            <div class="card-header bg-info-subtle py-2 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Hostel Bank Details (Demo)</h2>
+                <span class="badge bg-info text-dark">Made-up Demo Details</span>
+            </div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <dt class="col-5 text-muted">Account name</dt>
+                    <dd class="col-7 fw-semibold">Demo Hostel</dd>
+
+                    <dt class="col-5 text-muted">Account no</dt>
+                    <dd class="col-7"><code>DEMO-0000</code></dd>
+
+                    <dt class="col-5 text-muted">IFSC</dt>
+                    <dd class="col-7 mb-0"><code>DEMO0000000</code></dd>
+                </dl>
+            </div>
+        </div>
+
+        <!-- Payment Submission Form -->
+        <div class="card content-card">
+            <div class="card-body p-4">
+                <div class="alert alert-warning py-2 small mb-3">
+                    <strong>Simulated Payment Only:</strong> Choose UPI or Bank Transfer and enter a
+                    made-up reference number. Do <strong>not</strong> enter card numbers, PINs, OTPs,
+                    or real bank details.
+                </div>
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger py-2 small" role="alert">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">
+                            {{ form.payment_method.label }} <span class="text-danger">*</span>
+                        </label>
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for radio in form.payment_method %}
+                                <div class="form-check border rounded px-4 py-2 bg-light">
+                                    {{ radio.tag }}
+                                    <label class="form-check-label ms-1 fw-medium" for="{{ radio.id_for_label }}">
+                                        {{ radio.choice_label }}
+                                    </label>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        {% for error in form.payment_method.errors %}
+                            <div class="text-danger small mt-1">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="{{ form.payment_reference.id_for_label }}" class="form-label fw-semibold">
+                            {{ form.payment_reference.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.payment_reference }}
+                        <div class="form-text">{{ form.payment_reference.help_text }}</div>
+                        {% for error in form.payment_reference.errors %}
+                            <div class="text-danger small mt-1">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-success px-4">
+                            Submit Payment
+                        </button>
+                        <a href="{% url 'fees:my_fees' %}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+
+{% block title %}Batches | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Batches</h1>
+        <p class="text-muted mb-0">Create student batches (for example, 2025 Batch, 2026 Batch) for batch-wise fees.</p>
+    </div>
+    <a href="{% url 'accounts:user_list' %}?role=RESIDENT" class="btn btn-outline-secondary btn-sm">View Students</a>
+</div>
+
+<div class="row g-4">
+    <!-- Create Batch Form -->
+    <div class="col-lg-5">
+        <div class="card content-card">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 fw-bold mb-0">Create Batch</h2>
+            </div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="{{ form.name.id_for_label }}" class="form-label">
+                            {{ form.name.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.name }}
+                        {% for error in form.name.errors %}
+                            <div class="text-danger small mt-1">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    <button type="submit" class="btn btn-primary px-4">+ Create Batch</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Existing Batches -->
+    <div class="col-lg-7">
+        <div class="card content-card">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 fw-bold mb-0">All Batches ({{ batches|length }})</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Batch Name</th>
+                            <th>Approved Students</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for batch in batches %}
+                            <tr>
+                                <td class="fw-medium">{{ batch.name }}</td>
+                                <td>{{ batch.student_count }}</td>
+                                <td class="text-end">
+                                    <a
+                                        href="{% url 'accounts:user_list' %}?role=RESIDENT&amp;batch={{ batch.pk }}"
+                                        class="btn btn-sm btn-outline-primary"
+                                    >
+                                        View Students
+                                    </a>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="3" class="text-center text-muted py-4">
+                                    No batches yet. Create your first batch on the left.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

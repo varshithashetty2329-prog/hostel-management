@@ -5,6 +5,7 @@ from django import forms
 from django.utils import timezone
 
 from accounts.forms import _apply_bootstrap_classes
+from accounts.models import Batch
 from rooms.models import Allotment
 
 from .models import MONTH_CHOICES, Fee
@@ -13,6 +14,48 @@ from .models import MONTH_CHOICES, Fee
 def _default_due_date():
     today = timezone.localdate()
     return today.replace(day=min(10, calendar.monthrange(today.year, today.month)[1]))
+
+
+class BatchFeesForm(forms.Form):
+    """Form for Warden to create monthly fees for one student batch."""
+
+    batch = forms.ModelChoiceField(
+        queryset=Batch.objects.all(),
+        label='Batch',
+        empty_label='Choose a batch',
+    )
+    month = forms.TypedChoiceField(
+        choices=MONTH_CHOICES,
+        coerce=int,
+        label='Month',
+    )
+    year = forms.IntegerField(
+        min_value=2020,
+        max_value=2100,
+        label='Year',
+    )
+    due_date = forms.DateField(
+        label='Due date',
+        help_text='Students who pay after this date will be charged the late fine.',
+        widget=forms.DateInput(attrs={'type': 'date'}),
+    )
+    late_fine = forms.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        min_value=Decimal('0.00'),
+        initial=Decimal('0.00'),
+        label='Late fine (INR)',
+        help_text='Enter 0 if there is no late fine.',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        today = timezone.localdate()
+        self.fields['batch'].queryset = Batch.objects.all()
+        self.fields['month'].initial = today.month
+        self.fields['year'].initial = today.year
+        self.fields['due_date'].initial = _default_due_date()
+        _apply_bootstrap_classes(self)
 
 
 class GenerateMonthlyFeesForm(forms.Form):
@@ -130,3 +173,47 @@ class SingleFeeForm(forms.Form):
                     f'for {month_name} {year}. The same month cannot be billed twice.'
                 )
         return cleaned_data
+
+
+class FeePaymentSubmitForm(forms.Form):
+    """
+    Simulated student payment submission form.
+    Only asks for UPI / Bank Transfer and a made-up reference number.
+    Never asks for card numbers, PINs, OTPs, or real bank details.
+    """
+
+    payment_method = forms.ChoiceField(
+        choices=Fee.PaymentMethod.choices,
+        label='Payment method',
+        widget=forms.RadioSelect,
+        initial=Fee.PaymentMethod.UPI,
+    )
+    payment_reference = forms.CharField(
+        max_length=60,
+        required=True,
+        label='Reference number',
+        help_text='Enter a made-up reference number (example: DEMO-UPI-1001). Do not use real bank details.',
+        widget=forms.TextInput(
+            attrs={'placeholder': 'e.g. DEMO-UPI-1001', 'autofocus': True}
+        ),
+    )
+
+    def __init__(self, *args, fee_id=None, **kwargs):
+        self.fee_id = fee_id
+        super().__init__(*args, **kwargs)
+        self.fields['payment_reference'].widget.attrs['class'] = 'form-control'
+
+    def clean_payment_reference(self):
+        ref = (self.cleaned_data.get('payment_reference') or '').strip()
+        if not ref:
+            raise forms.ValidationError('Please enter a reference number.')
+
+        qs = Fee.objects.filter(payment_reference__iexact=ref)
+        if self.fee_id:
+            qs = qs.exclude(pk=self.fee_id)
+        if qs.exists():
+            raise forms.ValidationError(
+                'This reference number has already been used. '
+                'Please enter a different reference number.'
+            )
+        return ref

@@ -14,6 +14,7 @@ urlpatterns = [
     path('dashboard/resident/', views.resident_dashboard, name='resident_dashboard'),
     path('dashboard/security/', views.security_dashboard, name='security_dashboard'),
     path('users/', views.user_list, name='user_list'),
+    path('users/batches/', views.batch_list, name='batch_list'),
     path('users/pending/', views.pending_requests, name='pending_requests'),
     path('users/<int:pk>/approve/', views.approve_request, name='approve_request'),
     path('users/<int:pk>/reject/', views.reject_request, name='reject_request'),
