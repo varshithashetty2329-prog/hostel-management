@@ -138,6 +138,17 @@
                                 {% endfor %}
                             </div>
 
+                            <div class="mb-3">
+                                <label for="{{ signup_form.email.id_for_label }}" class="form-label">
+                                    {{ signup_form.email.label }}
+                                </label>
+                                {{ signup_form.email }}
+                                <div class="form-text">{{ signup_form.email.help_text }}</div>
+                                {% for error in signup_form.email.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
                             <!-- Shown ONLY when "Sign up as" is Student -->
                             <div class="mb-3" id="parentNameWrapper">
                                 <label for="{{ signup_form.parent_name.id_for_label }}" class="form-label">

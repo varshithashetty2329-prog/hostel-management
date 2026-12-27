@@ -17,4 +17,6 @@ urlpatterns = [
     path('reports/', include('reports.urls')),
     # Daily food count (Breakfast, Lunch, Dinner) with 9 PM IST lock
     path('food/', include('food.urls')),
+    # Biometric attendance (CSV upload, API/Demo fetch, absent emails)
+    path('attendance/', include('attendance.urls')),
 ]

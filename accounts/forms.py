@@ -213,6 +213,12 @@ class SignUpForm(UserCreationForm):
         label="Parent's name",
         widget=forms.TextInput(attrs={'placeholder': "Enter parent's full name"}),
     )
+    email = forms.EmailField(
+        required=False,
+        label='Email address',
+        help_text='Optional. Used for attendance email updates.',
+        widget=forms.EmailInput(attrs={'placeholder': 'name@example.com'}),
+    )
 
     class Meta:
         model = User
@@ -220,6 +226,7 @@ class SignUpForm(UserCreationForm):
             'role',
             'full_name',
             'phone',
+            'email',
             'parent_name',
             'password1',
             'password2',
@@ -265,6 +272,7 @@ class SignUpForm(UserCreationForm):
         user.phone = phone
         user.username = phone
         user.role = self.cleaned_data['role']
+        user.email = (self.cleaned_data.get('email') or '').strip()
         user.parent_name = self.cleaned_data.get('parent_name', '')
 
         # Safety rules: pending approval, cannot log in, NEVER staff or superuser.
@@ -308,10 +316,16 @@ class StudentEditForm(forms.ModelForm):
         help_text='Example: Suresh Kumar',
         widget=forms.TextInput(attrs={'placeholder': "Enter parent's full name"}),
     )
+    email = forms.EmailField(
+        required=False,
+        label='Email address',
+        help_text='Optional. Used to send absent attendance emails.',
+        widget=forms.EmailInput(attrs={'placeholder': 'name@example.com'}),
+    )
 
     class Meta:
         model = User
-        fields = ['full_name', 'phone', 'parent_name', 'is_active']
+        fields = ['full_name', 'phone', 'email', 'parent_name', 'is_active']
         labels = {
             'is_active': 'Account is active (student can log in)',
         }
@@ -334,6 +348,7 @@ class StudentEditForm(forms.ModelForm):
         user.first_name = first_name
         user.last_name = last_name
         user.phone = self.cleaned_data['phone']
+        user.email = (self.cleaned_data.get('email') or '').strip()
         user.parent_name = self.cleaned_data['parent_name'].strip()
         if commit:
             user.save()
