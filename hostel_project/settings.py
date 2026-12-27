@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'complaints',
     'visitors',
     'reports',
+    'food',
 ]
 
 MIDDLEWARE = [

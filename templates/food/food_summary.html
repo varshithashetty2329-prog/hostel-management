@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}Food Count | Hostel/PG Manager{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Food Count</h1>
+        <p class="text-muted small mb-0">
+            Counts only approved, active students with a room. No answer counts as <strong>Yes</strong>.
+            <br class="d-sm-none">
+            Current time (IST): <strong>{{ current_ist|date:"d M Y, h:i A" }}</strong>
+        </p>
+    </div>
+    {% if tomorrow_locked %}
+        <span class="badge bg-danger fs-6 px-3 py-2">Tomorrow Locked (after 9:00 PM)</span>
+    {% else %}
+        <span class="badge bg-success fs-6 px-3 py-2">Tomorrow Open until 9:00 PM IST</span>
+    {% endif %}
+</div>
+
+<!-- TODAY -->
+<section class="mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 fw-bold mb-0">Today &mdash; {{ today_summary.date|date:"d M Y" }}</h2>
+        <span class="text-muted small">Total eligible students: <strong>{{ today_summary.total_students }}</strong></span>
+    </div>
+
+    <div class="row g-3">
+        {% for meal in today_summary.meals %}
+            <div class="col-md-4">
+                <div class="card content-card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 fw-bold mb-0">{{ meal.label }}</h3>
+                            <span class="badge bg-success-subtle text-success">
+                                {{ meal.eating }} eating
+                            </span>
+                        </div>
+
+                        <div class="stat-value text-primary mb-2">{{ meal.eating }} / {{ today_summary.total_students }}</div>
+
+                        <div class="border-top pt-2 mt-2">
+                            <div class="small fw-semibold text-muted mb-1">
+                                Skipping ({{ meal.skipping|length }})
+                            </div>
+                            {% if meal.skipping %}
+                                <ul class="list-unstyled small mb-0">
+                                    {% for item in meal.skipping %}
+                                        <li class="py-1 border-bottom border-light">
+                                            {{ item.student.display_name }}
+                                            <span class="text-muted">(Room {{ item.room_number }})</span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <div class="small text-success">No one skipping.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- TOMORROW -->
+<section class="mb-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 fw-bold mb-0">Tomorrow &mdash; {{ tomorrow_summary.date|date:"d M Y" }}</h2>
+        <span class="text-muted small">Total eligible students: <strong>{{ tomorrow_summary.total_students }}</strong></span>
+    </div>
+
+    <div class="row g-3">
+        {% for meal in tomorrow_summary.meals %}
+            <div class="col-md-4">
+                <div class="card content-card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 fw-bold mb-0">{{ meal.label }}</h3>
+                            <span class="badge bg-success-subtle text-success">
+                                {{ meal.eating }} eating
+                            </span>
+                        </div>
+
+                        <div class="stat-value text-primary mb-2">{{ meal.eating }} / {{ tomorrow_summary.total_students }}</div>
+
+                        <div class="border-top pt-2 mt-2">
+                            <div class="small fw-semibold text-muted mb-1">
+                                Skipping ({{ meal.skipping|length }})
+                            </div>
+                            {% if meal.skipping %}
+                                <ul class="list-unstyled small mb-0">
+                                    {% for item in meal.skipping %}
+                                        <li class="py-1 border-bottom border-light">
+                                            {{ item.student.display_name }}
+                                            <span class="text-muted">(Room {{ item.room_number }})</span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <div class="small text-success">No one skipping.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

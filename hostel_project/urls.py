@@ -15,4 +15,6 @@ urlpatterns = [
     path('visitors/', include('visitors.urls')),
     # Warden summary reports (printable)
     path('reports/', include('reports.urls')),
+    # Daily food count (Breakfast, Lunch, Dinner) with 9 PM IST lock
+    path('food/', include('food.urls')),
 ]

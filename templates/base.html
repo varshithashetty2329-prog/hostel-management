@@ -130,6 +130,15 @@
                     </svg>
                     <span>Visitors</span>
                 </a>
+                <a
+                    href="{% url 'food:summary' %}"
+                    class="sidebar-link {% if app == 'food' %}active{% endif %}"
+                >
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M1 2a1 1 0 0 1 1-1h1a.5.5 0 0 1 .5.5V6h.5V1.5a.5.5 0 0 1 1 0V6h.5V1.5a.5.5 0 0 1 1 0V6a2 2 0 0 1-1.5 1.937V14.5a.5.5 0 0 1-1 0V7.937A2 2 0 0 1 1 6zm10-1a3 3 0 0 1 3 3v10.5a.5.5 0 0 1-1 0V10h-2V4a3 3 0 0 1 0-3m0 1.24A2 2 0 0 0 12 4v5h1V4a2 2 0 0 0-2-1.76"/>
+                    </svg>
+                    <span>Food Count</span>
+                </a>
 
                 <!-- Reports -->
                 <div class="sidebar-group-label">Summary</div>

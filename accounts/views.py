@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
@@ -8,6 +10,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from complaints.models import Complaint
 from fees.models import Fee
+from food.models import MealPreference, is_meal_locked, now_ist
 from rooms.models import Allotment, Room
 from visitors.models import VisitorLog
 
@@ -180,6 +183,18 @@ def resident_dashboard(request):
     ).count()
     my_visitors_count = VisitorLog.objects.filter(resident=request.user).count()
 
+    current_ist = now_ist()
+    tomorrow_date = current_ist.date() + timedelta(days=1)
+    tomorrow_locked = is_meal_locked(tomorrow_date, current_ist)
+    saved_pref = MealPreference.objects.filter(
+        resident=request.user,
+        meal_date=tomorrow_date,
+    ).first()
+    # No answer defaults to Yes for all three meals.
+    tomorrow_breakfast = saved_pref.breakfast if saved_pref is not None else True
+    tomorrow_lunch = saved_pref.lunch if saved_pref is not None else True
+    tomorrow_dinner = saved_pref.dinner if saved_pref is not None else True
+
     return render(
         request,
         'accounts/resident_dashboard.html',
@@ -191,6 +206,13 @@ def resident_dashboard(request):
             'my_pending_total': my_pending_total,
             'my_open_complaints_count': my_open_complaints_count,
             'my_visitors_count': my_visitors_count,
+            'tomorrow_date': tomorrow_date,
+            'tomorrow_locked': tomorrow_locked,
+            'tomorrow_saved': saved_pref is not None,
+            'tomorrow_breakfast': tomorrow_breakfast,
+            'tomorrow_lunch': tomorrow_lunch,
+            'tomorrow_dinner': tomorrow_dinner,
+            'current_ist': current_ist,
         },
     )
 
